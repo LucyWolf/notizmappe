@@ -235,6 +235,9 @@ body { display: flex; flex-direction: column; }
   background: color-mix(in srgb, var(--akzent) 25%, transparent);
 }
 .kasten:hover .griff, .kasten.aktiv .griff { opacity: 1; }
+/* Ganz oben ist über dem Kasten kein Platz - dort läge der Griff unter der
+   Kopfzeile und wäre weder zu fassen noch zu löschen. Also nach innen. */
+.kasten.obenan .griff { top: 0; border-radius: 4px 4px 0 0; }
 .kasten .griff .weg {
   float: right; border: 0; background: transparent; color: var(--schrift);
   cursor: pointer; font-size: 12px; line-height: 16px; padding: 0 5px;

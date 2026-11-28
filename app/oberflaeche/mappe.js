@@ -768,6 +768,16 @@ async function bildEinsetzen(bild, datei) {
   }
 }
 
+/* Der Griff sitzt 16 px ueber dem Kasten. Steht der Kasten ganz oben, liegt
+   er damit ausserhalb der Flaeche - naemlich unter der Kopfzeile. Gemessen in
+   echtem WebKitGTK: elementFromPoint trifft dort DIV#kopf statt des Griffs,
+   also laesst sich der oberste Kasten weder verschieben noch loeschen. Dann
+   rutscht der Griff nach innen; sichtbar wird er ohnehin erst beim
+   Darueberfahren, also deckt er nichts dauerhaft zu. */
+function griffLage(k, y) {
+  k.classList.toggle('obenan', (Number(y) || 0) < 16);
+}
+
 function kastenBauen(e) {
   const k = document.createElement('div');
   k.className = 'kasten kasten-' + e.typ;
@@ -775,6 +785,8 @@ function kastenBauen(e) {
   k.style.left = e.x + 'px';
   k.style.top = e.y + 'px';
   k.style.width = e.b + 'px';
+
+  griffLage(k, e.y);
 
   const griff = document.createElement('div');
   griff.className = 'griff';
@@ -792,6 +804,7 @@ function kastenBauen(e) {
       e.y = Math.max(0, Math.round((start.y + dy / zoom) / RASTER) * RASTER);
       k.style.left = e.x + 'px';
       k.style.top = e.y + 'px';
+      griffLage(k, e.y);
     }, () => ({ x: e.x, y: e.y }));
     ziehen(breite, (dx, _dy, start) => {
       e.b = Math.max(e.typ === 'bild' ? 40 : 160, Math.round((start.b + dx / zoom) / RASTER) * RASTER);
@@ -843,6 +856,7 @@ function kastenBauen(e) {
     e.y = Math.max(0, Math.round((start.y + dy / zoom) / RASTER) * RASTER);
     k.style.left = e.x + 'px';
     k.style.top = e.y + 'px';
+    griffLage(k, e.y);
   }, () => ({ x: e.x, y: e.y }));
 
   ziehen(breite, (dx, _dy, start) => {

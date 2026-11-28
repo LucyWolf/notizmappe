@@ -714,6 +714,24 @@ pruefe("ohne Knopf (Serverfassung) stolpert nichts", "if (knopfProtokoll)" in js
 pruefe("Das Protokollfenster hat seinen Stil",
        "#protokollfenster {" in (WURZEL / "app/oberflaeche/stil.css").read_text(encoding="utf-8"))
 
+# --- Der oberste Kasten laesst sich auch anfassen ---------------------------
+#
+# Der Griff sitzt 16 px ueber dem Kasten. Steht der Kasten ganz oben, liegt er
+# ausserhalb der Flaeche: in echtem WebKitGTK gemessen traf elementFromPoint
+# dort DIV#kopf statt des Griffs, und Ziehen bewegte nichts (200/0 blieb
+# 200/0). Der oberste Kasten war damit weder zu verschieben noch zu loeschen.
+print("\nDer oberste Kasten")
+_stil = (WURZEL / "app/oberflaeche/stil.css").read_text(encoding="utf-8")
+pruefe("Ganz oben rutscht der Griff nach innen", ".kasten.obenan .griff" in _stil
+       and "top: 0" in _stil[_stil.index(".kasten.obenan .griff"):][:120])
+pruefe("Es gibt eine Stelle, die das entscheidet", "function griffLage(" in js)
+pruefe("Sie gilt ab 16 Pixeln", "< 16" in rumpf_von("function griffLage"))
+pruefe("Beim Bauen wird sie gesetzt", "griffLage(k, e.y)" in js)
+# Zweimal ziehen() je Kasten (Text und Bild/Datei) - beide muessen nachfuehren,
+# sonst bleibt der Griff aussen, sobald man einen Kasten nach oben schiebt.
+pruefe("und beim Verschieben nachgefuehrt", js.count("griffLage(k, e.y)") == 3,
+       js.count("griffLage(k, e.y)"))
+
 print()
 print("alles gruen" if not fehler else f"{len(fehler)} FEHLER:\n - " + "\n - ".join(fehler))
 shutil.rmtree(DATEN, ignore_errors=True)
