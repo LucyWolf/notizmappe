@@ -753,7 +753,7 @@ pruefe("Auf einem Kasten oder Knopf auch nicht",
 pruefe("Er zeigt schon beim Ziehen, was er erwischt",
        "wahlZeigen();" in _start and "kastenwahl.push" in _start)
 pruefe("Ein einzelner Klick waehlt nichts aus Versehen",
-       "if (kastenwahl.length === 1) wahlLeeren();" in _start)
+       "if (kastenwahl.length === 1 && !striche) wahlLeeren();" in _start)
 pruefe("Der Griff nimmt die anderen mit", "mitgewaehlte(e.id)" in js)
 pruefe("Entf wirft alle gewaehlten weg",
        "for (const id of kastenwahl.slice()) kastenWeg(id, true);" in js)
@@ -762,6 +762,25 @@ pruefe("aber nicht, waehrend man schreibt",
 pruefe("Escape hebt die Wahl auf", "if (ev.key === 'Escape') { wahlLeeren(); return; }" in js)
 pruefe("Rahmen und Markierung haben ihren Stil",
        ".wahlrahmen {" in _stil and ".kasten.gewaehlt {" in _stil)
+
+# Gemaltes gehoert dazu - fuer den Rahmen ist ein Strich dasselbe wie ein
+# Kasten. Mit echter Maus gemessen: 1 von 2 Strichen gewaehlt, mitgezogen
+# (300/240 -> 424/320), und Entf loescht genau den einen.
+pruefe("Der Rahmen nimmt auch Striche",
+       "function strichImRahmen" in js
+       and "zeichnung.striche.filter((st) => strichImRahmen(" in js)
+pruefe("Ein Punkt im Rahmen genuegt - wie beim Lasso",
+       "for (let i = 0; i < st.p.length; i += 3)" in rumpf_von("function strichImRahmen"))
+pruefe("Striche gehen beim Verschieben mit",
+       "start.striche && start.striche.length" in js)
+pruefe("und zwar um den Schritt, nicht um die ganze Strecke",
+       "const sx = nx - start.zuletzt.x" in js)
+pruefe("Ein einzeln verschobener Kasten nimmt keine fremden Striche mit",
+       "kastenwahl.indexOf(e.id) >= 0" in js)
+pruefe("Entf wirft die gewaehlten Striche mit weg",
+       "zeichnung.striche.filter((st) => !gewaehlt.includes(st))" in js)
+pruefe("und Escape raeumt beide Auswahlen weg",
+       "gewaehlt = [];" in rumpf_von("function wahlLeeren"))
 
 print()
 print("alles gruen" if not fehler else f"{len(fehler)} FEHLER:\n - " + "\n - ".join(fehler))

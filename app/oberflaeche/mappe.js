@@ -797,9 +797,27 @@ function wahlZeigen() {
 }
 
 function wahlLeeren() {
-  if (!kastenwahl.length) return;
+  const war = kastenwahl.length || (typeof gewaehlt !== 'undefined' && gewaehlt.length);
+  if (!war) return;
   kastenwahl = [];
+  // Gezeichnetes gehoert mit dazu: fuer den Rahmen ist ein Strich dasselbe
+  // wie ein Kasten. gewaehlt ist derselbe Speicher, den das Lasso benutzt.
+  if (typeof gewaehlt !== 'undefined' && gewaehlt.length) {
+    gewaehlt = [];
+    allesMalen();
+  }
   wahlZeigen();
+}
+
+/* Liegt irgendein Punkt des Strichs im Rahmen? Wie beim Lasso genuegt einer -
+   sonst muesste man einen langen Strich ganz umfahren. */
+function strichImRahmen(st, x, y, b, h) {
+  for (let i = 0; i < st.p.length; i += 3) {
+    if (st.p[i] >= x && st.p[i] <= x + b && st.p[i + 1] >= y && st.p[i + 1] <= y + h) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /* Die anderen gewaehlten Kaesten zu einem - mit ihrer Lage beim Anfassen,
@@ -846,6 +864,12 @@ function wahlrahmenStarten(ev) {
         kastenwahl.push(k.dataset.id);
       }
     }
+    // Gezeichnetes zaehlt mit. Es liegt im selben Koordinatensystem wie die
+    // Kaesten, also entscheidet derselbe Rahmen.
+    if (zeichnung && zeichnung.striche) {
+      gewaehlt = zeichnung.striche.filter((st) => strichImRahmen(st, x, y, b, h));
+      allesMalen();
+    }
     wahlZeigen();
   };
   const schluss = () => {
@@ -855,8 +879,13 @@ function wahlrahmenStarten(ev) {
     if (wahlrahmen) { wahlrahmen.remove(); wahlrahmen = null; }
     // Ein einzelner Klick ins Leere ist kein Rahmen - dann bleibt nichts
     // gewaehlt, sonst haenge an jedem Klick eine Auswahl von einem Kasten.
-    if (kastenwahl.length === 1) wahlLeeren();
-    if (kastenwahl.length > 1) melden(`${kastenwahl.length} gewählt — Entf löscht sie, der Griff verschiebt alle.`);
+    const striche = (typeof gewaehlt !== 'undefined' && gewaehlt.length) || 0;
+    if (kastenwahl.length === 1 && !striche) wahlLeeren();
+    const zusammen = kastenwahl.length + striche;
+    if (zusammen > 1) {
+      melden(`${kastenwahl.length} Kästen und ${striche} Striche gewählt`
+             + ' — Entf löscht sie, der Griff verschiebt alles.');
+    }
   };
   flaeche.addEventListener('pointermove', malen);
   flaeche.addEventListener('pointerup', schluss);
@@ -866,12 +895,16 @@ function wahlrahmenStarten(ev) {
 flaeche.addEventListener('pointerdown', wahlrahmenStarten);
 
 document.addEventListener('keydown', (ev) => {
-  if (!kastenwahl.length) return;
+  const striche = (typeof gewaehlt !== 'undefined' && gewaehlt.length) || 0;
+  if (!kastenwahl.length && !striche) return;
   if (ev.key === 'Escape') { wahlLeeren(); return; }
   if (ev.key !== 'Delete') return;
   if (schreibtGerade()) return;               // im Text loescht Entf Zeichen
   ev.preventDefault();
   for (const id of kastenwahl.slice()) kastenWeg(id, true);
+  if (striche && zeichnung && zeichnung.striche) {
+    zeichnung.striche = zeichnung.striche.filter((st) => !gewaehlt.includes(st));
+  }
   wahlLeeren();
   angefasst();
 });
@@ -882,6 +915,19 @@ function kastenZiehen(k, e, griff) {
     const nx = Math.max(0, Math.round((start.x + dx / zoom) / RASTER) * RASTER);
     const ny = Math.max(0, Math.round((start.y + dy / zoom) / RASTER) * RASTER);
     const vx = nx - start.x, vy = ny - start.y;
+    // Striche werden in ihren Punkten verschoben, nicht ueber eine Lage -
+    // sie brauchen deshalb den Schritt seit dem letzten Mal, nicht die
+    // ganze Strecke seit dem Anfassen.
+    if (start.striche && start.striche.length) {
+      const sx = nx - start.zuletzt.x, sy = ny - start.zuletzt.y;
+      if (sx || sy) {
+        for (const st of start.striche) {
+          for (let i = 0; i < st.p.length; i += 3) { st.p[i] += sx; st.p[i + 1] += sy; }
+        }
+        allesMalen();
+      }
+    }
+    start.zuletzt.x = nx; start.zuletzt.y = ny;
     e.x = nx; e.y = ny;
     k.style.left = e.x + 'px';
     k.style.top = e.y + 'px';
@@ -893,7 +939,12 @@ function kastenZiehen(k, e, griff) {
       m.k.style.top = m.e.y + 'px';
       griffLage(m.k, m.e.y);
     }
-  }, () => ({ x: e.x, y: e.y, mit: mitgewaehlte(e.id) }));
+  }, () => ({ x: e.x, y: e.y, zuletzt: { x: e.x, y: e.y },
+              mit: mitgewaehlte(e.id),
+              // Nur mitnehmen, wenn dieser Kasten selbst zur Auswahl gehoert -
+              // sonst schiebt ein einzeln verschobener Kasten fremde Striche.
+              striche: (kastenwahl.indexOf(e.id) >= 0
+                        && typeof gewaehlt !== 'undefined') ? gewaehlt.slice() : [] }));
 }
 
 function kastenBauen(e) {
