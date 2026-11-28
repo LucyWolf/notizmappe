@@ -238,6 +238,15 @@ body { display: flex; flex-direction: column; }
 /* Ganz oben ist über dem Kasten kein Platz - dort läge der Griff unter der
    Kopfzeile und wäre weder zu fassen noch zu löschen. Also nach innen. */
 .kasten.obenan .griff { top: 0; border-radius: 4px 4px 0 0; }
+
+/* Mehrere auf einmal: der aufgezogene Rahmen und was er erwischt hat. */
+.wahlrahmen {
+  position: absolute; z-index: 4; pointer-events: none;
+  border: 1px dashed var(--akzent);
+  background: color-mix(in srgb, var(--akzent) 10%, transparent);
+}
+.kasten.gewaehlt { outline: 2px solid var(--akzent); outline-offset: 2px; border-radius: 4px; }
+.kasten.gewaehlt .griff { opacity: 1; }
 .kasten .griff .weg {
   float: right; border: 0; background: transparent; color: var(--schrift);
   cursor: pointer; font-size: 12px; line-height: 16px; padding: 0 5px;

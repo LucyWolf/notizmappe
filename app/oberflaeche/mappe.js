@@ -778,6 +778,124 @@ function griffLage(k, y) {
   k.classList.toggle('obenan', (Number(y) || 0) < 16);
 }
 
+/* --- Mehrere Kaesten auf einmal --------------------------------------------
+ *
+ * Mit gedrueckter Maus einen Rahmen ueber die Flaeche ziehen: was darin liegt,
+ * ist gewaehlt. Danach verschiebt der Griff eines gewaehlten Kastens alle
+ * mit, und Entf wirft alle weg. Ein Klick ins Leere hebt die Wahl auf.
+ *
+ * Das Lasso im Reiter Zeichnen ist etwas anderes - das waehlt Striche, nicht
+ * Kaesten. Deshalb faengt der Rahmen nur an, wenn kein Malwerkzeug an ist.
+ */
+let kastenwahl = [];
+let wahlrahmen = null;
+
+function wahlZeigen() {
+  for (const k of flaeche.querySelectorAll('.kasten')) {
+    k.classList.toggle('gewaehlt', kastenwahl.indexOf(k.dataset.id) >= 0);
+  }
+}
+
+function wahlLeeren() {
+  if (!kastenwahl.length) return;
+  kastenwahl = [];
+  wahlZeigen();
+}
+
+/* Die anderen gewaehlten Kaesten zu einem - mit ihrer Lage beim Anfassen,
+   damit sie dieselbe Strecke mitgehen und nicht jeder fuer sich rundet. */
+function mitgewaehlte(id) {
+  if (kastenwahl.indexOf(id) < 0) return [];
+  const aus = [];
+  for (const andere of kastenwahl) {
+    if (andere === id) continue;
+    const k2 = flaeche.querySelector(`.kasten[data-id="${andere}"]`);
+    const e2 = elemente.find((x) => x.id === andere);
+    if (k2 && e2) aus.push({ k: k2, e: e2, x: e2.x, y: e2.y });
+  }
+  return aus;
+}
+
+/* Den Rahmen aufziehen. Haengt an der Flaeche, nicht am Fenster: ein Druck
+   auf einen Kasten, auf einen Knopf oder in einen Text faengt keinen an. */
+function wahlrahmenStarten(ev) {
+  if (ev.button !== 0) return;
+  if (werkzeug !== 'auswahl') return;         // beim Zeichnen gilt das Lasso
+  if (ev.target.closest('.kasten, button, input, select, #minileiste')) return;
+  wahlLeeren();
+  const start = stelle(ev);
+  wahlrahmen = document.createElement('div');
+  wahlrahmen.className = 'wahlrahmen';
+  flaeche.append(wahlrahmen);
+  flaeche.setPointerCapture(ev.pointerId);
+
+  const malen = (e2) => {
+    const jetzt = stelle(e2);
+    const x = Math.min(start.x, jetzt.x), y = Math.min(start.y, jetzt.y);
+    const b = Math.abs(jetzt.x - start.x), h = Math.abs(jetzt.y - start.y);
+    wahlrahmen.style.left = x + 'px';
+    wahlrahmen.style.top = y + 'px';
+    wahlrahmen.style.width = b + 'px';
+    wahlrahmen.style.height = h + 'px';
+    // Waehrend des Ziehens schon zeigen, was man erwischt - sonst zieht man
+    // blind und sieht erst beim Loslassen, ob es gepasst hat.
+    kastenwahl = [];
+    for (const k of flaeche.querySelectorAll('.kasten')) {
+      const kx = k.offsetLeft, ky = k.offsetTop;
+      if (kx < x + b && kx + k.offsetWidth > x && ky < y + h && ky + k.offsetHeight > y) {
+        kastenwahl.push(k.dataset.id);
+      }
+    }
+    wahlZeigen();
+  };
+  const schluss = () => {
+    flaeche.removeEventListener('pointermove', malen);
+    flaeche.removeEventListener('pointerup', schluss);
+    flaeche.removeEventListener('pointercancel', schluss);
+    if (wahlrahmen) { wahlrahmen.remove(); wahlrahmen = null; }
+    // Ein einzelner Klick ins Leere ist kein Rahmen - dann bleibt nichts
+    // gewaehlt, sonst haenge an jedem Klick eine Auswahl von einem Kasten.
+    if (kastenwahl.length === 1) wahlLeeren();
+    if (kastenwahl.length > 1) melden(`${kastenwahl.length} gewählt — Entf löscht sie, der Griff verschiebt alle.`);
+  };
+  flaeche.addEventListener('pointermove', malen);
+  flaeche.addEventListener('pointerup', schluss);
+  flaeche.addEventListener('pointercancel', schluss);
+}
+
+flaeche.addEventListener('pointerdown', wahlrahmenStarten);
+
+document.addEventListener('keydown', (ev) => {
+  if (!kastenwahl.length) return;
+  if (ev.key === 'Escape') { wahlLeeren(); return; }
+  if (ev.key !== 'Delete') return;
+  if (schreibtGerade()) return;               // im Text loescht Entf Zeichen
+  ev.preventDefault();
+  for (const id of kastenwahl.slice()) kastenWeg(id, true);
+  wahlLeeren();
+  angefasst();
+});
+
+/* Einen Kasten am Griff verschieben - und alles, was mit ihm gewaehlt ist. */
+function kastenZiehen(k, e, griff) {
+  ziehen(griff, (dx, dy, start) => {
+    const nx = Math.max(0, Math.round((start.x + dx / zoom) / RASTER) * RASTER);
+    const ny = Math.max(0, Math.round((start.y + dy / zoom) / RASTER) * RASTER);
+    const vx = nx - start.x, vy = ny - start.y;
+    e.x = nx; e.y = ny;
+    k.style.left = e.x + 'px';
+    k.style.top = e.y + 'px';
+    griffLage(k, e.y);
+    for (const m of start.mit) {
+      m.e.x = Math.max(0, m.x + vx);
+      m.e.y = Math.max(0, m.y + vy);
+      m.k.style.left = m.e.x + 'px';
+      m.k.style.top = m.e.y + 'px';
+      griffLage(m.k, m.e.y);
+    }
+  }, () => ({ x: e.x, y: e.y, mit: mitgewaehlte(e.id) }));
+}
+
 function kastenBauen(e) {
   const k = document.createElement('div');
   k.className = 'kasten kasten-' + e.typ;
@@ -799,13 +917,7 @@ function kastenBauen(e) {
     const breite = document.createElement('div');
     breite.className = 'breite';
     k.append(griff, inhalt, breite);
-    ziehen(griff, (dx, dy, start) => {
-      e.x = Math.max(0, Math.round((start.x + dx / zoom) / RASTER) * RASTER);
-      e.y = Math.max(0, Math.round((start.y + dy / zoom) / RASTER) * RASTER);
-      k.style.left = e.x + 'px';
-      k.style.top = e.y + 'px';
-      griffLage(k, e.y);
-    }, () => ({ x: e.x, y: e.y }));
+    kastenZiehen(k, e, griff);
     ziehen(breite, (dx, _dy, start) => {
       e.b = Math.max(e.typ === 'bild' ? 40 : 160, Math.round((start.b + dx / zoom) / RASTER) * RASTER);
       k.style.width = e.b + 'px';
@@ -851,13 +963,7 @@ function kastenBauen(e) {
     document.execCommand('insertText', false, roh);
   });
 
-  ziehen(griff, (dx, dy, start) => {
-    e.x = Math.max(0, Math.round((start.x + dx / zoom) / RASTER) * RASTER);
-    e.y = Math.max(0, Math.round((start.y + dy / zoom) / RASTER) * RASTER);
-    k.style.left = e.x + 'px';
-    k.style.top = e.y + 'px';
-    griffLage(k, e.y);
-  }, () => ({ x: e.x, y: e.y }));
+  kastenZiehen(k, e, griff);
 
   ziehen(breite, (dx, _dy, start) => {
     e.b = Math.max(80, Math.round((start.b + dx / zoom) / RASTER) * RASTER);

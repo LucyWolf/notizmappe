@@ -729,8 +729,39 @@ pruefe("Sie gilt ab 16 Pixeln", "< 16" in rumpf_von("function griffLage"))
 pruefe("Beim Bauen wird sie gesetzt", "griffLage(k, e.y)" in js)
 # Zweimal ziehen() je Kasten (Text und Bild/Datei) - beide muessen nachfuehren,
 # sonst bleibt der Griff aussen, sobald man einen Kasten nach oben schiebt.
-pruefe("und beim Verschieben nachgefuehrt", js.count("griffLage(k, e.y)") == 3,
-       js.count("griffLage(k, e.y)"))
+pruefe("Beim Verschieben wird sie nachgefuehrt",
+       "griffLage(k, e.y);" in rumpf_von("function kastenZiehen"))
+pruefe("auch fuer die mitgezogenen",
+       "griffLage(m.k, m.e.y);" in rumpf_von("function kastenZiehen"))
+pruefe("und beide Kastenarten gehen denselben Weg",
+       js.count("kastenZiehen(k, e, griff);") == 2,   # ohne die Zeile mit "function"
+       js.count("kastenZiehen(k, e, griff);"))
+
+# --- Mehrere auf einmal -----------------------------------------------------
+#
+# Mit gedrueckter Maus einen Rahmen ziehen: was darin liegt, ist gewaehlt.
+# Mit echter Maus in WebKitGTK gemessen - Rahmen ueber zwei von drei Kaesten,
+# beide gewaehlt, beide mitgezogen (60/200 und 60/320 nach 184/280 und
+# 184/400, der dritte blieb liegen), Entf loescht genau die zwei.
+print("\nMehrere Kaesten auf einmal")
+pruefe("Es gibt einen Auswahlrahmen", "function wahlrahmenStarten" in js
+       and "flaeche.addEventListener('pointerdown', wahlrahmenStarten)" in js)
+_start = rumpf_von("function wahlrahmenStarten")
+pruefe("Beim Zeichnen faengt er nicht an", "werkzeug !== 'auswahl'" in _start)
+pruefe("Auf einem Kasten oder Knopf auch nicht",
+       "ev.target.closest('.kasten, button, input, select, #minileiste')" in _start)
+pruefe("Er zeigt schon beim Ziehen, was er erwischt",
+       "wahlZeigen();" in _start and "kastenwahl.push" in _start)
+pruefe("Ein einzelner Klick waehlt nichts aus Versehen",
+       "if (kastenwahl.length === 1) wahlLeeren();" in _start)
+pruefe("Der Griff nimmt die anderen mit", "mitgewaehlte(e.id)" in js)
+pruefe("Entf wirft alle gewaehlten weg",
+       "for (const id of kastenwahl.slice()) kastenWeg(id, true);" in js)
+pruefe("aber nicht, waehrend man schreibt",
+       "if (schreibtGerade()) return;" in js)
+pruefe("Escape hebt die Wahl auf", "if (ev.key === 'Escape') { wahlLeeren(); return; }" in js)
+pruefe("Rahmen und Markierung haben ihren Stil",
+       ".wahlrahmen {" in _stil and ".kasten.gewaehlt {" in _stil)
 
 print()
 print("alles gruen" if not fehler else f"{len(fehler)} FEHLER:\n - " + "\n - ".join(fehler))
