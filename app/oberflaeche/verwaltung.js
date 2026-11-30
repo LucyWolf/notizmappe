@@ -662,9 +662,12 @@
      Speicher steht als eigener Abschnitt in der Leiste; hinueber kommt man
      per Ziehen, oder hier mit "alles uebertragen".
 
-     Nur im Browser am Server: das Fenster am Desktop zeigt die Speicher (noch)
-     nicht in seiner Leiste, und ein Knopf, dessen Wirkung man nicht sieht,
-     waere schlimmer als keiner. */
+     Seit 1.2.63 auch im Fenster. Vorher stand hier "nur im Browser": das
+     Fenster zeigte die Speicher nicht in seiner Leiste, und ein Knopf, dessen
+     Wirkung man nicht sieht, waere schlimmer als keiner gewesen. Gefehlt hat
+     aber nur die Ansage an den Server - das Zeichnen der Leiste steht laengst
+     in mappe.js (baumQuellen) und damit in beiden Fassungen. Das Fenster
+     schickt den Kopf jetzt mit (ferne.ruf), also bekommt es dieselbe Leiste. */
   // Die Arten, die sich verbinden lassen - je Art die Felder, die sie braucht.
   const SPEICHERARTEN = [
     ['smb', 'NAS / Windows-Freigabe (SMB)'],
@@ -673,7 +676,7 @@
   ];
 
   function speicherBauen() {
-    if (typeof window.NOTIZMAPPE_HOL !== 'function') return;
+    if (!serverDa()) return;            // ortlich gibt es keine Serverspeicher
     if (document.getElementById('speicherteil')) return;
 
     const liste = el('div', { id: 'speicher-liste' });
@@ -1452,6 +1455,10 @@
     for (const [name, tun] of [['Verwaltung', abschnittBauen],
                                ['Ablage', ablageBauen],
                                ['Mailversand', postBauen],
+                               // Eigene Speicher: im Browser stösst shim.js
+                               // das an, im Fenster gab es den Teil gar
+                               // nicht. Hier steht er für beide.
+                               ['Speicher', speicherBauen],
                                ['Reiter', optionenReiterBauen],
                                ['Verwaltung laden', () => verwaltungLaden()]]) {
       // Jeder Schritt für sich: fällt einer aus, steht der Rest trotzdem da.

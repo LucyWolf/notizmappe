@@ -332,16 +332,24 @@ wege = {}
 for treffer in _re.finditer(r"hol\('(/[a-z0-9/-]+)'(\s*,)?", verwaltung):
     weg, rumpf = treffer.group(1), bool(treffer.group(2))
     wege.setdefault(weg, set()).add("POST" if rumpf else "GET")
+# Die Speicher-Knoepfe gehen nicht ueber hol(), sondern ueber speicherSchritt()
+# - ein POST wie jeder andere. Ohne diese Zeile stuenden ihre Wege gleich
+# darauf als "tot" da, weil der Test sie nicht findet.
+for treffer in _re.finditer(r"speicherSchritt\('(/[a-z0-9/-]+)'", verwaltung):
+    wege.setdefault(treffer.group(1), set()).add("POST")
 pruefe("es werden ueberhaupt Wege gefunden", len(wege) >= 8, sorted(wege))
-# Die eigenen Speicher (NAS) baut verwaltung.js nur im Browser auf - das
-# Fenster zeigt sie nicht in seiner Leiste, also ruft es die Wege auch nie.
-NUR_IM_BROWSER = {"/speicher"}
 fehlt = sorted(f"{art} {weg}" for weg, arten in wege.items() for art in arten
-               if weg not in ferne.SERVERSEITEN.get(art, ()) and weg not in NUR_IM_BROWSER)
-pruefe("die Speicherseite baut sich im Fenster wirklich nicht",
-       "if (typeof window.NOTIZMAPPE_HOL !== 'function') return;" in
-       verwaltung.split("function speicherBauen()")[1][:200])
+               if weg not in ferne.SERVERSEITEN.get(art, ()))
 pruefe("jeder Weg steht in ferne.SERVERSEITEN", not fehlt, ", ".join(fehlt))
+# Seit 1.2.63 baut sich der Speicherteil auch im Fenster: gefehlt hat nur die
+# Ansage an den Server, dass diese Oberflaeche mehrere Speicher zeigen kann.
+pruefe("die Speicherseite baut sich im Fenster mit",
+       "if (!serverDa()) return;" in
+       verwaltung.split("function speicherBauen()")[1][:200])
+pruefe("und das Fenster sagt dem Server, dass es die Leiste kann",
+       '"X-Notizmappe-Quellen": "1"' in (WURZEL / "app/ferne.py").read_text(encoding="utf-8"))
+pruefe("die Leiste dafuer steht in der gemeinsamen Oberflaeche",
+       "baumQuellen" in (WURZEL / "app/oberflaeche/mappe.js").read_text(encoding="utf-8"))
 # Und andersherum nichts Totes: ein Weg, den niemand ruft, ist eine offene
 # Tuer ohne Zweck.
 VON_HAND = {"GET /profil", "GET /zwei-schritte", "GET /bereiche",

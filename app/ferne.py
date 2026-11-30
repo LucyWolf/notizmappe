@@ -284,7 +284,13 @@ def ruf(methode: str, args: list) -> dict:
     daten = json.dumps({"args": list(args)}).encode("utf-8")
     lage, rumpf, _ = _schicken(
         e["adresse"], "/bruecke/" + urllib.parse.quote(methode), daten,
+        # "Quellen": dieses Fenster kann mehrere Speicher in einer Leiste
+        # zeigen. Ohne den Kopf liefert der Server weiter nur den Speicher,
+        # in dem gerade geschrieben wird - das war bis 1.2.62 so, weil das
+        # Zeichnen der Leiste nur im Browser stand. Es steht laengst in
+        # mappe.js (baumQuellen) und damit in beiden Fassungen.
         {"Content-Type": "application/json", "X-Notizmappe": "1",
+         "X-Notizmappe-Quellen": "1",
          "Cookie": f"{KEKS}={e['keks']}"}, "POST")
     if lage == 401:
         # Abgelaufen oder das Passwort dort geaendert: nicht stillschweigend
@@ -312,12 +318,17 @@ def ruf(methode: str, args: list) -> dict:
 # der Server an seiner Rolle, nicht das Fenster.
 SERVERSEITEN = {
     "GET": {"/profil", "/zwei-schritte", "/bereiche", "/verwaltung",
-            "/ablage", "/post"},
+            "/ablage", "/post", "/speicher"},
     "POST": {"/profil/email", "/profil/passwort", "/profil/meldung",
              "/zwei-schritte", "/bereich",
              "/verwaltung/benutzer", "/verwaltung/einladung",
              "/verwaltung/mappe", "/verwaltung/projekt",
-             "/ablage", "/ablage/pruefen", "/post", "/post/probe"},
+             "/ablage", "/ablage/pruefen", "/post", "/post/probe",
+             # Eigene Speicher (NAS, Nextcloud, SFTP). Jeder einzelne Weg
+             # steht hier - eine Liste, die "/speicher/..." pauschal erlaubt,
+             # waere keine Liste mehr.
+             "/speicher", "/speicher/standard", "/speicher/abgleichen",
+             "/speicher/uebertragen", "/speicher/entfernen"},
 }
 
 
