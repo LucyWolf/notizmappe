@@ -247,6 +247,24 @@ body { display: flex; flex-direction: column; }
 }
 .kasten.gewaehlt { outline: 2px solid var(--akzent); outline-offset: 2px; border-radius: 4px; }
 .kasten.gewaehlt .griff { opacity: 1; }
+
+/* Der Kasten um alles Gewählte: innen anfassen verschiebt, an den acht
+   Griffen wird gestreckt. Er liegt über der Zeichenfläche (z-index 2),
+   damit die Griffe auch über einem Strich zu fassen sind. */
+.wahlkasten { position: absolute; z-index: 5; border: 1px solid var(--akzent); }
+.wahlinnen { position: absolute; inset: 6px; cursor: move; }
+.wahlkasten .anfasser {
+  position: absolute; width: 10px; height: 10px; background: var(--papier);
+  border: 1px solid var(--akzent); border-radius: 2px;
+}
+.wahlkasten .a-nw { left: -5px; top: -5px; }
+.wahlkasten .a-n  { left: calc(50% - 5px); top: -5px; }
+.wahlkasten .a-ne { right: -5px; top: -5px; }
+.wahlkasten .a-e  { right: -5px; top: calc(50% - 5px); }
+.wahlkasten .a-se { right: -5px; bottom: -5px; }
+.wahlkasten .a-s  { left: calc(50% - 5px); bottom: -5px; }
+.wahlkasten .a-sw { left: -5px; bottom: -5px; }
+.wahlkasten .a-w  { left: -5px; top: calc(50% - 5px); }
 .kasten .griff .weg {
   float: right; border: 0; background: transparent; color: var(--schrift);
   cursor: pointer; font-size: 12px; line-height: 16px; padding: 0 5px;

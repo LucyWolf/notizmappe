@@ -794,6 +794,143 @@ function wahlZeigen() {
   for (const k of flaeche.querySelectorAll('.kasten')) {
     k.classList.toggle('gewaehlt', kastenwahl.indexOf(k.dataset.id) >= 0);
   }
+  wahlkastenZeigen();
+}
+
+/* --- Der Kasten um die Auswahl ---------------------------------------------
+ *
+ * Markieren allein nuetzt wenig: man will das Markierte verschieben und
+ * groesser ziehen. Dafuer ein Rahmen mit acht Griffen - innen anfassen
+ * verschiebt, an einem Griff wird skaliert.
+ *
+ * Er umfasst beides, Kaesten und Striche. Fuer die Bedienung ist das
+ * derselbe Haufen; dass das eine Elemente sind und das andere Punkte einer
+ * Zeichnung, ist eine Frage des Speichers.
+ */
+const ANFASSER = [
+  ['nw', 'nwse'], ['n', 'ns'], ['ne', 'nesw'], ['e', 'ew'],
+  ['se', 'nwse'], ['s', 'ns'], ['sw', 'nesw'], ['w', 'ew'],
+];
+const WAHL_MINDEST = 24;            // kleiner als das laesst sich nichts mehr fassen
+let wahlkasten = null;
+
+/* Was umschliesst die Auswahl gerade? Kaesten nach ihrer Lage im Blatt,
+   Striche nach ihren Punkten - beide liegen im selben Koordinatensystem. */
+function wahlGrenzen() {
+  let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+  for (const id of kastenwahl) {
+    const k = flaeche.querySelector(`.kasten[data-id="${id}"]`);
+    if (!k) continue;
+    x1 = Math.min(x1, k.offsetLeft);
+    y1 = Math.min(y1, k.offsetTop);
+    x2 = Math.max(x2, k.offsetLeft + k.offsetWidth);
+    y2 = Math.max(y2, k.offsetTop + k.offsetHeight);
+  }
+  if (typeof gewaehlt !== 'undefined') {
+    for (const st of gewaehlt) {
+      const g = strichGrenzen(st);
+      x1 = Math.min(x1, g.x1); y1 = Math.min(y1, g.y1);
+      x2 = Math.max(x2, g.x2); y2 = Math.max(y2, g.y2);
+    }
+  }
+  return x1 === Infinity ? null : { x1, y1, x2, y2 };
+}
+
+/* Alles Gewaehlte, wie es beim Anfassen lag. Verschoben und skaliert wird
+   immer gegen diesen Stand, nie gegen den vorigen Schritt - sonst summieren
+   sich die Rundungen und das Markierte wandert langsam davon. */
+function wahlStand() {
+  const g = wahlGrenzen();
+  const kaesten = [];
+  for (const id of kastenwahl) {
+    const k = flaeche.querySelector(`.kasten[data-id="${id}"]`);
+    const e = elemente.find((x) => x.id === id);
+    if (k && e) kaesten.push({ k, e, x: e.x, y: e.y, b: e.b });
+  }
+  const striche = (typeof gewaehlt !== 'undefined' ? gewaehlt : [])
+    .map((st) => ({ st, p: st.p.slice() }));
+  return { g, kaesten, striche };
+}
+
+/* Eine Verschiebung und eine Streckung in einem: links/oben um (vx, vy),
+   dann mit (fx, fy) um den Punkt (ax, ay) gestreckt. Verschieben ist der
+   Sonderfall fx = fy = 1. */
+function wahlSetzen(stand, vx, vy, fx, fy, ax, ay) {
+  for (const s of stand.kaesten) {
+    s.e.x = Math.max(0, Math.round(ax + (s.x + vx - ax) * fx));
+    s.e.y = Math.max(0, Math.round(ay + (s.y + vy - ay) * fy));
+    s.e.b = Math.max(40, Math.round(s.b * fx));
+    s.k.style.left = s.e.x + 'px';
+    s.k.style.top = s.e.y + 'px';
+    s.k.style.width = s.e.b + 'px';
+    griffLage(s.k, s.e.y);
+  }
+  for (const s of stand.striche) {
+    for (let i = 0; i < s.p.length; i += 3) {
+      s.st.p[i] = ax + (s.p[i] + vx - ax) * fx;
+      s.st.p[i + 1] = ay + (s.p[i + 1] + vy - ay) * fy;
+    }
+  }
+  if (stand.striche.length) allesMalen();
+  wahlkastenZeigen();
+}
+
+let zieheRahmen = false;            // waehrend der Rahmen aufgezogen wird
+
+function wahlkastenZeigen() {
+  const g = zieheRahmen ? null : wahlGrenzen();
+  if (!g) {
+    if (wahlkasten) { wahlkasten.remove(); wahlkasten = null; }
+    return;
+  }
+  if (!wahlkasten) {
+    wahlkasten = document.createElement('div');
+    wahlkasten.className = 'wahlkasten';
+    for (const [ecke, zeiger] of ANFASSER) {
+      const a = document.createElement('div');
+      a.className = 'anfasser a-' + ecke;
+      a.style.cursor = zeiger + '-resize';
+      wahlkasten.append(a);
+      ziehen(a, (dx, dy, stand) => wahlStrecken(stand, ecke, dx, dy), wahlStand);
+    }
+    // Innen anfassen verschiebt - und zwar an einer eigenen Flaeche, die
+    // innerhalb der Griffe liegt. Haenge man das Verschieben an den ganzen
+    // Kasten, loeste ein Druck auf einen Griff beides aus.
+    const innen = document.createElement('div');
+    innen.className = 'wahlinnen';
+    wahlkasten.append(innen);
+    ziehen(innen, (dx, dy, stand) => {
+      const vx = Math.round((dx / zoom) / RASTER) * RASTER;
+      const vy = Math.round((dy / zoom) / RASTER) * RASTER;
+      wahlSetzen(stand, vx, vy, 1, 1, 0, 0);
+    }, wahlStand);
+    flaeche.append(wahlkasten);
+  }
+  wahlkasten.style.left = (g.x1 - 4) + 'px';
+  wahlkasten.style.top = (g.y1 - 4) + 'px';
+  wahlkasten.style.width = (g.x2 - g.x1 + 8) + 'px';
+  wahlkasten.style.height = (g.y2 - g.y1 + 8) + 'px';
+}
+
+/* An einem Griff ziehen. Der gegenueberliegende Punkt bleibt liegen - sonst
+   rutscht das Markierte unter der Hand weg, waehrend man es groesser zieht. */
+function wahlStrecken(stand, ecke, dx, dy) {
+  if (!stand.g) return;
+  const breit = stand.g.x2 - stand.g.x1, hoch = stand.g.y2 - stand.g.y1;
+  const vx = dx / zoom, vy = dy / zoom;
+  const links = ecke.indexOf('w') >= 0, rechts = ecke.indexOf('e') >= 0;
+  const oben = ecke.indexOf('n') >= 0, unten = ecke.indexOf('s') >= 0;
+  let fx = 1, fy = 1;
+  if (rechts) fx = (breit + vx) / breit;
+  if (links) fx = (breit - vx) / breit;
+  if (unten) fy = (hoch + vy) / hoch;
+  if (oben) fy = (hoch - vy) / hoch;
+  // Nicht kleiner als handhabbar und nie umklappen.
+  if (breit * fx < WAHL_MINDEST) fx = WAHL_MINDEST / breit;
+  if (hoch * fy < WAHL_MINDEST) fy = WAHL_MINDEST / hoch;
+  const ax = links ? stand.g.x2 : stand.g.x1;
+  const ay = oben ? stand.g.y2 : stand.g.y1;
+  wahlSetzen(stand, 0, 0, fx, fy, ax, ay);
 }
 
 function wahlLeeren() {
@@ -839,8 +976,9 @@ function mitgewaehlte(id) {
 function wahlrahmenStarten(ev) {
   if (ev.button !== 0) return;
   if (werkzeug !== 'auswahl') return;         // beim Zeichnen gilt das Lasso
-  if (ev.target.closest('.kasten, button, input, select, #minileiste')) return;
+  if (ev.target.closest('.kasten, .wahlkasten, button, input, select, #minileiste')) return;
   wahlLeeren();
+  zieheRahmen = true;
   const start = stelle(ev);
   wahlrahmen = document.createElement('div');
   wahlrahmen.className = 'wahlrahmen';
@@ -877,6 +1015,8 @@ function wahlrahmenStarten(ev) {
     flaeche.removeEventListener('pointerup', schluss);
     flaeche.removeEventListener('pointercancel', schluss);
     if (wahlrahmen) { wahlrahmen.remove(); wahlrahmen = null; }
+    zieheRahmen = false;
+    wahlZeigen();                             // jetzt erst der Kasten mit den Griffen
     // Ein einzelner Klick ins Leere ist kein Rahmen - dann bleibt nichts
     // gewaehlt, sonst haenge an jedem Klick eine Auswahl von einem Kasten.
     const striche = (typeof gewaehlt !== 'undefined' && gewaehlt.length) || 0;

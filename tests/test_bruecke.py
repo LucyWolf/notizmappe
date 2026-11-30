@@ -748,8 +748,9 @@ pruefe("Es gibt einen Auswahlrahmen", "function wahlrahmenStarten" in js
        and "flaeche.addEventListener('pointerdown', wahlrahmenStarten)" in js)
 _start = rumpf_von("function wahlrahmenStarten")
 pruefe("Beim Zeichnen faengt er nicht an", "werkzeug !== 'auswahl'" in _start)
-pruefe("Auf einem Kasten oder Knopf auch nicht",
-       "ev.target.closest('.kasten, button, input, select, #minileiste')" in _start)
+pruefe("Auf einem Kasten, dem Auswahlkasten oder einem Knopf auch nicht",
+       "ev.target.closest('.kasten, .wahlkasten, button, input, select, #minileiste')"
+       in _start)
 pruefe("Er zeigt schon beim Ziehen, was er erwischt",
        "wahlZeigen();" in _start and "kastenwahl.push" in _start)
 pruefe("Ein einzelner Klick waehlt nichts aus Versehen",
@@ -781,6 +782,36 @@ pruefe("Entf wirft die gewaehlten Striche mit weg",
        "zeichnung.striche.filter((st) => !gewaehlt.includes(st))" in js)
 pruefe("und Escape raeumt beide Auswahlen weg",
        "gewaehlt = [];" in rumpf_von("function wahlLeeren"))
+
+# --- Verschieben und strecken ----------------------------------------------
+#
+# Markieren allein nuetzt wenig. Mit echter Maus in WebKitGTK gemessen:
+# innen angefasst und um 80/40 geschoben -> Kaesten 60/200 nach 140/240,
+# Strich 300/240 nach 380/280. Am SO-Griff um 80/80 gezogen -> Breite 420
+# nach 500, linke Kante blieb bei 140, Strich 380/280 nach 426/300.
+print("\nDer Kasten um die Auswahl")
+pruefe("Es gibt einen Auswahlkasten mit acht Griffen",
+       "function wahlkastenZeigen" in js and js.count("['nw', 'nwse']") == 1
+       and len([z for z in js[js.index("const ANFASSER"):js.index("const WAHL_MINDEST")]
+                .split("],") if "'" in z]) == 8)
+pruefe("Innen verschiebt eine eigene Flaeche - sonst zoege der Griff doppelt",
+       "innen.className = 'wahlinnen'" in js)
+pruefe("Gerechnet wird gegen den Stand beim Anfassen",
+       "function wahlStand" in js and "p: st.p.slice()" in js)
+pruefe("Der gegenueberliegende Punkt bleibt liegen",
+       "const ax = links ? stand.g.x2 : stand.g.x1;" in js)
+pruefe("Nichts wird kleiner als handhabbar",
+       "WAHL_MINDEST" in js and "breit * fx < WAHL_MINDEST" in js)
+pruefe("Kaesten und Striche gehen durch dieselbe Rechnung",
+       "function wahlSetzen" in js
+       and "s.e.x = Math.max(0, Math.round(ax + (s.x + vx - ax) * fx));" in js
+       and "s.st.p[i] = ax + (s.p[i] + vx - ax) * fx;" in js)
+pruefe("Waehrend man den Rahmen aufzieht, ist er weg",
+       "zieheRahmen = true;" in js and "const g = zieheRahmen ? null : wahlGrenzen();" in js)
+pruefe("und auf ihm faengt kein neuer Rahmen an",
+       ".kasten, .wahlkasten, button" in js)
+pruefe("Er hat seinen Stil mit Griffen",
+       ".wahlkasten {" in _stil and ".wahlinnen {" in _stil and ".wahlkasten .a-se {" in _stil)
 
 # --- Warum sich etwas nicht anfassen laesst ---------------------------------
 #
