@@ -410,11 +410,19 @@
     }
   }
 
-  /* Die Server-Einstellungen gehoeren in die Tafel der Optionen - dorthin, wo
-     auch "Daten", "Schriften" und "Fenster" stehen. Sie stehen oben in einem
-     eigenen Kasten: was nur dieser Server kann, soll man zuerst sehen und
-     nicht unter den Hinweisen suchen, die am Server nichts tun. */
+  /* Die Server-Einstellungen haben seit 1.2.65 eine eigene Seite.
+     Vorher standen sie in derselben Tafel wie "Daten", "Schriften" und
+     "Fenster" - und das sind Einstellungen dieses Rechners, die mit dem
+     Server nichts zu tun haben. Wer den Ordner des Fensters sucht, will
+     nicht durch Rollen und Einladungen blaettern, und umgekehrt.
+
+     Die alte Tafel bleibt die Ausweichstelle: eine aeltere index.html (der
+     Browser laedt sie vom Server, das Fenster bringt seine mit) hat die
+     neue Seite noch nicht, und dann soll die Verwaltung trotzdem irgendwo
+     stehen statt zu verschwinden. */
   function optionentafel() {
+    const eigene = document.querySelector('.dateiseite[data-punkt="serveroptionen"] .tafel');
+    if (eigene) return eigene;
     const seite = document.querySelector('.dateiseite[data-punkt="optionen"]');
     if (!seite) return null;
     return seite.querySelector('#einstellungen .tafel') || seite;
@@ -1445,21 +1453,18 @@
     return !!window.NOTIZMAPPE_SERVER_DA;
   }
 
-  /* Die Seite heisst "Optionen", solange sie nur die eigenen Einstellungen
-     zeigt (Daten, OneNote, Sperre, Schriften, Fenster). Kommt ein Server
-     dazu, stehen dort vor allem seine Sachen - Benutzer, Rollen, Einladen,
-     Mailversand, Speicher. Dann heisst sie, was sie ist. Ohne Server bleibt
-     es beim alten Namen; "Servereinstellungen" waere dort schlicht falsch. */
-  function seiteBenennen() {
-    const kopf = document.querySelector('.dateiseite[data-punkt="optionen"] h2');
-    if (kopf) kopf.textContent = 'Servereinstellungen';
-    const knopf = document.querySelector('#dateileiste .dateipunkt[data-punkt="optionen"]');
-    if (knopf) knopf.textContent = 'Servereinstellungen';
+  /* Der Punkt "Servereinstellungen" steht in der Datei-Ebene versteckt und
+     kommt erst hervor, wenn eine Verbindung da ist. Ohne Server fuehrte er
+     auf eine leere Seite - ein Menuepunkt, hinter dem nichts ist, ist
+     schlimmer als keiner. */
+  function seiteFreischalten() {
+    const knopf = document.querySelector('#dateileiste .dateipunkt[data-punkt="serveroptionen"]');
+    if (knopf) knopf.hidden = false;
   }
 
   async function alles() {
     if (!serverDa()) return;
-    seiteBenennen();
+    seiteFreischalten();
     // verwaltungLaden steht hinter einem Pfeil, nicht als Name: abschnittBauen
     // haengt sich davor (fuellen() plus Reiter), und diese Liste entsteht,
     // bevor der erste Schritt gelaufen ist. Ohne den Pfeil stuende hier fuer

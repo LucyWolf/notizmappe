@@ -267,6 +267,9 @@ window.addEventListener('unhandledrejection', function (ev) {
       <span class="dateitrenner"></span>
       <button type="button" class="dateipunkt" data-punkt="server">Verbinden</button>
       <button type="button" class="dateipunkt" data-punkt="optionen">Optionen</button>
+      <!-- Nur mit Server: ohne einen gibt es dort nichts einzustellen.
+           verwaltung.js nimmt das hidden weg, sobald eine Verbindung steht. -->
+      <button type="button" class="dateipunkt" data-punkt="serveroptionen" hidden>Servereinstellungen</button>
     </div>
     <div id="dateiinhalt">
       <section class="dateiseite" data-punkt="info">
@@ -520,6 +523,18 @@ window.addEventListener('unhandledrejection', function (ev) {
         <p class="hinweis" id="e-lage"></p>
             </section>
           </div>
+        </div>
+      </section>
+
+      <!-- Alles, was dem Server gehört: Benutzer, Rollen, Einladen, zwei
+           Schritte, Mailversand, eigene Speicher. Die Abschnitte baut
+           verwaltung.js hier hinein - dieselbe Datei wie im Browser. Die
+           Seite davor bleibt, was sie war: die Einstellungen dieses
+           Rechners, die mit dem Server nichts zu tun haben. -->
+      <section class="dateiseite" data-punkt="serveroptionen" hidden>
+        <h2>Servereinstellungen</h2>
+        <div id="servereinstellungen">
+          <div class="tafel"></div>
         </div>
       </section>
     </div>
