@@ -1445,8 +1445,21 @@
     return !!window.NOTIZMAPPE_SERVER_DA;
   }
 
+  /* Die Seite heisst "Optionen", solange sie nur die eigenen Einstellungen
+     zeigt (Daten, OneNote, Sperre, Schriften, Fenster). Kommt ein Server
+     dazu, stehen dort vor allem seine Sachen - Benutzer, Rollen, Einladen,
+     Mailversand, Speicher. Dann heisst sie, was sie ist. Ohne Server bleibt
+     es beim alten Namen; "Servereinstellungen" waere dort schlicht falsch. */
+  function seiteBenennen() {
+    const kopf = document.querySelector('.dateiseite[data-punkt="optionen"] h2');
+    if (kopf) kopf.textContent = 'Servereinstellungen';
+    const knopf = document.querySelector('#dateileiste .dateipunkt[data-punkt="optionen"]');
+    if (knopf) knopf.textContent = 'Servereinstellungen';
+  }
+
   async function alles() {
     if (!serverDa()) return;
+    seiteBenennen();
     // verwaltungLaden steht hinter einem Pfeil, nicht als Name: abschnittBauen
     // haengt sich davor (fuellen() plus Reiter), und diese Liste entsteht,
     // bevor der erste Schritt gelaufen ist. Ohne den Pfeil stuende hier fuer
