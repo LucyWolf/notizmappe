@@ -894,6 +894,35 @@ function wahlrahmenStarten(ev) {
 
 flaeche.addEventListener('pointerdown', wahlrahmenStarten);
 
+/* "Ich kann nichts greifen" ist ohne Zahlen nicht zu finden: der Griff ist zu
+   sehen, der Druck kommt an, und es passiert nichts. Also schreibt jeder
+   Druck auf die Fläche mit, was an der Stelle wirklich obenauf liegt - in der
+   Reihenfolge, in der die Antwort meistens steckt: das getroffene Element,
+   das Ziel des Ereignisses, das aktive Werkzeug.
+
+   In der Fangphase, damit auch ein Druck mitgeschrieben wird, den jemand
+   anders abfängt. Höchstens 40 Zeilen je Sitzung - das Protokoll soll beim
+   Lesen helfen und nicht zugeschüttet werden -, und nur im Fenster:
+   insProtokoll ist im Browser still. */
+let drueckezaehler = 0;
+
+function wieHeisst(n) {
+  if (!n) return 'nichts';
+  const klassen = typeof n.className === 'string' && n.className.trim()
+    ? '.' + n.className.trim().split(/\s+/).join('.') : '';
+  return n.tagName + (n.id ? '#' + n.id : '') + klassen;
+}
+
+buehne.addEventListener('pointerdown', (ev) => {
+  if (drueckezaehler >= 40) return;
+  drueckezaehler++;
+  const oben = document.elementFromPoint(ev.clientX, ev.clientY);
+  insProtokoll(`Angefasst ${Math.round(ev.clientX)},${Math.round(ev.clientY)}: `
+    + `obenauf ${wieHeisst(oben)} | Ziel ${wieHeisst(ev.target)} | Werkzeug ${werkzeug}`
+    + (oben && oben.closest && oben.closest('.griff') ? ' | GRIFF getroffen' : '')
+    + (oben && oben.closest && oben.closest('.kasten') ? ' | im Kasten' : ''));
+}, true);
+
 document.addEventListener('keydown', (ev) => {
   const striche = (typeof gewaehlt !== 'undefined' && gewaehlt.length) || 0;
   if (!kastenwahl.length && !striche) return;

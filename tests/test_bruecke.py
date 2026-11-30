@@ -782,6 +782,24 @@ pruefe("Entf wirft die gewaehlten Striche mit weg",
 pruefe("und Escape raeumt beide Auswahlen weg",
        "gewaehlt = [];" in rumpf_von("function wahlLeeren"))
 
+# --- Warum sich etwas nicht anfassen laesst ---------------------------------
+#
+# Der Griff ist zu sehen, der Druck kommt an, es passiert nichts. Ohne Zahlen
+# ist das nicht zu finden - beim Kopfzeilen-Fehler war die Antwort
+# "elementFromPoint trifft DIV#kopf", und die stand nirgends.
+print("\nWas beim Anfassen wirklich getroffen wird")
+pruefe("Jeder Druck auf die Flaeche wird mitgeschrieben",
+       "buehne.addEventListener('pointerdown'" in js and "insProtokoll(`Angefasst" in js)
+pruefe("mit dem, was obenauf liegt", "document.elementFromPoint(ev.clientX, ev.clientY)" in js)
+pruefe("mit dem Ziel des Ereignisses", "Ziel ${wieHeisst(ev.target)}" in js)
+pruefe("und mit dem Werkzeug - das Lasso schluckt sonst alles",
+       "Werkzeug ${werkzeug}" in js)
+pruefe("In der Fangphase, sonst faengt es jemand vorher ab",
+       "}, true);" in js[js.index("buehne.addEventListener('pointerdown'"):][:1200])
+pruefe("Hoechstens 40 Zeilen je Sitzung", "drueckezaehler >= 40" in js)
+pruefe("Im Browser bleibt es still - insProtokoll fragt amServer()",
+       "amServer()" in rumpf_von("function insProtokoll"))
+
 print()
 print("alles gruen" if not fehler else f"{len(fehler)} FEHLER:\n - " + "\n - ".join(fehler))
 shutil.rmtree(DATEN, ignore_errors=True)
