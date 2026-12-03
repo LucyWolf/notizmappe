@@ -92,11 +92,23 @@ jobs:
           if ($u.ExitCode -ne 0) { throw "Uninstall: exit code $($u.ExitCode)" }
       - name: Attach to release
         shell: bash
+        env:
+          SIGNATUR_SCHLUESSEL: ${{ secrets.SIGNATUR_SCHLUESSEL }}
         run: |
           shopt -s nullglob
           files=(output/output/*-setup.exe)
           # Pruefsumme dazu: das Programm laedt die setup.exe beim Selbstupdate
           # und vergleicht sie damit, bevor es sie ausfuehrt.
           for f in "${files[@]}"; do ( cd "$(dirname "$f")" && sha256sum "$(basename "$f")" > "$(basename "$f").sha256" ); done
-          files+=(output/output/*-setup.exe.sha256)
+          # Und die Unterschrift. Ohne sie spielt aktualisieren.py die
+          # setup.exe nicht ein - die Pruefsumme allein genuegt nicht, sie
+          # haengt ja am selben Release.
+          if [ -z "$SIGNATUR_SCHLUESSEL" ]; then
+            echo "::error::Das Secret SIGNATUR_SCHLUESSEL fehlt - ohne Unterschrift ist die setup.exe fuer das Update wertlos."
+            exit 1
+          fi
+          pip install --quiet cryptography
+          python tools/signatur.py signieren "${files[@]}"
+          python tools/signatur.py pruefen "${files[@]}"
+          files+=(output/output/*-setup.exe.sha256 output/output/*-setup.exe.sig)
           [ ${#files[@]} -eq 0 ] || gh release upload "$TAG" "${files[@]}" --clobber --repo "${{ github.repository }}"

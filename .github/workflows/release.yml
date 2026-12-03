@@ -199,16 +199,21 @@ jobs:
             exit 1
           fi
           pip install --quiet cryptography
-          python tools/signatur.py signieren \
-            anhaenge/linux/notizmappe-v*-installer.sh \
-            anhaenge/linux/notizmappe-installer.sh \
-            anhaenge/windows/*setup.exe
+          # Hier liegt die setup.exe noch nicht: die baut installer.yml erst
+          # aus dem fertigen Release und signiert sie dort selbst. Also nur,
+          # was dieser Lauf wirklich gebaut hat - mit nullglob, damit ein
+          # fehlender Treffer nicht als Dateiname durchgereicht wird.
+          shopt -s nullglob
+          dateien=(anhaenge/linux/notizmappe-v*-installer.sh anhaenge/linux/notizmappe-installer.sh)
+          if [ ${#dateien[@]} -eq 0 ]; then
+            echo "::error::Keine Installationsdatei zum Signieren gefunden."
+            exit 1
+          fi
+          python tools/signatur.py signieren "${dateien[@]}"
           # Gegenprobe mit dem oeffentlichen Schluessel aus dem Programm: so
           # faellt ein vertauschtes Schluesselpaar hier auf und nicht erst bei
           # dem, der das Update nicht mehr einspielen kann.
-          python tools/signatur.py pruefen \
-            anhaenge/linux/notizmappe-v*-installer.sh \
-            anhaenge/windows/*setup.exe
+          python tools/signatur.py pruefen "${dateien[@]}"
 
       - name: Release anlegen und anhaengen
         uses: softprops/action-gh-release@v2
