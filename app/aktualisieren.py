@@ -4,11 +4,17 @@ Geholt wird das neueste Release und daraus die angehaengte Installationsdatei.
 Die bringt alles mit, also ist das Update derselbe Weg wie die Erstinstallation:
 herunterladen, Pruefsumme vergleichen, Installer mit --update laufen lassen.
 
-Nur mit urllib und hashlib - keine uebersetzten Pakete, damit das auch dort baut,
-wo kein Compiler steht.
+Geprueft wird eine Signatur, nicht nur eine Pruefsumme. Die Summe hing am
+**selben** Release wie die Datei: wer die eine austauschen kann, tauscht die
+andere gleich mit. Die Signatur kann nur machen, wer den privaten Schluessel
+hat - der liegt als GitHub-Secret und wird nur im Release-Workflow benutzt.
+
+Dafuer wird cryptography gebraucht. Das steht ohnehin in requirements.txt
+(tresor.py verschluesselt damit die Sperre), ist hier also nichts Neues.
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -25,6 +31,13 @@ from pathlib import Path
 HIER = Path(__file__).resolve().parent
 ORDNER = HIER.parent                      # Installationsordner (oder Quellordner)
 QUELLE = os.environ.get("NOTIZMAPPE_QUELLE", "https://api.github.com/repos/LucyWolf/notizmappe")
+
+# Der oeffentliche Schluessel, gegen den jede Installationsdatei geprueft wird.
+# Nur was damit aufgeht, wird eingespielt - egal, woher es kommt. Wird er
+# jemals getauscht, kommen aeltere Installationen nicht mehr an Updates: sie
+# kennen den neuen nicht. Dann muss ein Release mit beiden Schluesseln
+# dazwischen.
+SIGNATUR_SCHLUESSEL_OEFFENTLICH = "lKDn8TyJ4J1PR+AY9HP30JeSqRRBeQJR5YFrNAN6E/k="
 # Vier Minuten. Eine Stunde war zu lang: die Oberflaeche sieht alle fuenf
 # Minuten nach, bekaeme aber bis zu einer Stunde lang die alte Antwort - und
 # waehrend dieser Stunde erfaehrt niemand von einer neuen Fassung. Der Server
@@ -144,6 +157,38 @@ def _abrufen(url: str, roh: bool = False, grenze: int = MAX_PAKET):
     return daten if roh else json.loads(daten)
 
 
+def _signatur_pruefen(rohdaten: bytes, quelle: str | None) -> None:
+    """Stammt die Datei von dem, der den privaten Schluessel hat?
+
+    Fehlt die Signatur, wird abgebrochen - nicht durchgewinkt. Ein Update
+    ohne Unterschrift ist genau der Fall, gegen den das hier steht: ein
+    Release, das jemand anders angelegt hat, haette naemlich auch keine.
+    """
+    if not quelle:
+        raise RuntimeError(
+            "Am Release hängt keine Signatur. Eingespielt wird nur, was mit dem "
+            "Schlüssel der Notizmappe unterschrieben ist - hier passiert nichts.")
+    try:
+        roh_sig = _abrufen(quelle, roh=True, grenze=4096)
+    except urllib.error.HTTPError as f:
+        raise RuntimeError(_httpfehler(f))
+    try:
+        from cryptography.exceptions import InvalidSignature       # noqa: PLC0415
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import (  # noqa: PLC0415
+            Ed25519PublicKey,
+        )
+        schluessel = Ed25519PublicKey.from_public_bytes(
+            base64.b64decode(SIGNATUR_SCHLUESSEL_OEFFENTLICH))
+        schluessel.verify(base64.b64decode(roh_sig.strip()), rohdaten)
+    except InvalidSignature:
+        raise RuntimeError(
+            "Die Signatur passt nicht zu dieser Datei. Das Update wird nicht "
+            "eingespielt - hol die Notizmappe in diesem Fall von Hand aus dem "
+            "Repo, statt hier noch einmal zu drücken.")
+    except (ValueError, TypeError) as f:
+        raise RuntimeError(f"Die Signatur ist unbrauchbar: {f}")
+
+
 def neuestes_release() -> dict:
     """{'version', 'marke', 'paket', 'pruefsumme', 'notizen'} vom neuesten Release."""
     r = _abrufen(f"{QUELLE}/releases/latest")
@@ -156,6 +201,13 @@ def neuestes_release() -> dict:
     pruef = next((a for n, a in anhaenge.items() if n.endswith("-installer.sh.sha256")), None)
     setup = next((a for n, a in anhaenge.items() if n.endswith("setup.exe")), None)
     setup_summe = next((a for n, a in anhaenge.items() if n.endswith("setup.exe.sha256")), None)
+    # Die Signatur heisst wie die Datei plus ".sig" - also wird sie auch so
+    # gesucht und nicht nach einem Muster, das zufaellig auf etwas anderes passt.
+    def _sig(a):
+        if not a:
+            return None
+        s = anhaenge.get((a.get("name") or "") + ".sig")
+        return s and s.get("url")
     return {
         "setup": setup and setup.get("url"),
         "setup_name": setup and setup.get("name"),
@@ -166,6 +218,8 @@ def neuestes_release() -> dict:
         "paket": paket and paket.get("url"),
         "paket_name": paket and paket.get("name"),
         "pruefsumme": pruef and pruef.get("url"),
+        "signatur": _sig(paket),
+        "setup_signatur": _sig(setup),
     }
 
 
@@ -302,6 +356,9 @@ def einspielen() -> dict:
     soll = _erwartete_summe(summenquelle) if summenquelle else None
     if soll and soll != echt:
         raise RuntimeError(f"Prüfsumme passt nicht (erwartet {soll}, geladen {echt})")
+    # Und jetzt die Unterschrift. Ohne gueltige wird nichts eingespielt - auch
+    # dann nicht, wenn die Pruefsumme stimmt: die haengt am selben Release.
+    _signatur_pruefen(rohdaten, r["setup_signatur"] if fenster else r["signatur"])
 
     ziel = Path(tempfile.mkdtemp(prefix="notizmappe-update-")) / name
     ziel.write_bytes(rohdaten)

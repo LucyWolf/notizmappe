@@ -178,9 +178,38 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: anhaenge
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Ohne Unterschrift kein Update: aktualisieren.py spielt nur ein, was
+      # mit diesem Schluessel signiert ist. Faellt der Schritt aus, haengt am
+      # Release keine .sig - dann verweigert jede Installation das Update,
+      # statt etwas Ungeprueftes zu nehmen. Genau so herum ist es gewollt.
+      - name: Installationsdateien signieren
+        env:
+          SIGNATUR_SCHLUESSEL: ${{ secrets.SIGNATUR_SCHLUESSEL }}
+        run: |
+          if [ -z "$SIGNATUR_SCHLUESSEL" ]; then
+            echo "::error::Das Secret SIGNATUR_SCHLUESSEL fehlt - ohne das waere das Release wertlos."
+            exit 1
+          fi
+          pip install --quiet cryptography
+          python tools/signatur.py signieren \
+            anhaenge/linux/notizmappe-v*-installer.sh \
+            anhaenge/linux/notizmappe-installer.sh \
+            anhaenge/windows/*setup.exe
+          # Gegenprobe mit dem oeffentlichen Schluessel aus dem Programm: so
+          # faellt ein vertauschtes Schluesselpaar hier auf und nicht erst bei
+          # dem, der das Update nicht mehr einspielen kann.
+          python tools/signatur.py pruefen \
+            anhaenge/linux/notizmappe-v*-installer.sh \
+            anhaenge/windows/*setup.exe
+
       - name: Release anlegen und anhaengen
         uses: softprops/action-gh-release@v2
         with:

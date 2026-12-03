@@ -35,7 +35,28 @@ def pruefe(was, bedingung, extra=""):
 
 PAKET = b"#!/usr/bin/env bash\necho 'Probe-Installer gelaufen'\nsleep 0.2\necho 'Fertig.'\n"
 SUMME = hashlib.sha256(PAKET).hexdigest()
+
+# Ein eigenes Schluesselpaar fuer den Test. Der echte private Schluessel liegt
+# als GitHub-Secret und hat in einem Test nichts zu suchen - er stuende sonst
+# in jedem Lauf, auch in dem eines fremden Forks. Geprueft wird der Weg, nicht
+# der Schluessel: das Modul bekommt gleich den oeffentlichen Teil von hier.
+import base64 as _b64                                         # noqa: E402
+from cryptography.hazmat.primitives.asymmetric.ed25519 import (  # noqa: E402
+    Ed25519PrivateKey,
+)
+
+_PRIVAT = Ed25519PrivateKey.generate()
+TEST_OEFFENTLICH = _b64.b64encode(_PRIVAT.public_key().public_bytes_raw()).decode()
+
+
+def unterschreiben(roh: bytes) -> bytes:
+    return _b64.b64encode(_PRIVAT.sign(roh))
+
+
 ZUSTAND = {"version": "v1.0.9", "paket": PAKET, "summe": SUMME, "assets": True,
+           # Haengt eine gueltige Signatur am Release? "falsch" haengt eine an,
+           # die zu etwas anderem gehoert.
+           "signatur": True, "signatur_falsch": False,
            # Wie GitHub antwortet, wenn das Stundenlimit aufgebraucht ist.
            "bremse": 0, "anfragen": 0}
 
@@ -73,9 +94,16 @@ class Hand(BaseHTTPRequestHandler):
                     {"name": f"notizmappe-{v}-installer.sh.sha256", "url": f"{basis}/asset/summe"},
                     {"name": "notizmappe-installer.sh", "url": f"{basis}/asset/paket"},
                 ]
+                if ZUSTAND["signatur"]:
+                    assets.append({"name": f"notizmappe-{v}-installer.sh.sig",
+                                   "url": f"{basis}/asset/sig"})
             self._sende(json.dumps({"tag_name": v, "body": "Probe-Release", "assets": assets}).encode())
         elif self.path == "/asset/paket":
             self._sende(ZUSTAND["paket"], "application/octet-stream")
+        elif self.path == "/asset/sig":
+            roh = unterschreiben(b"etwas ganz anderes" if ZUSTAND["signatur_falsch"]
+                                 else ZUSTAND["paket"])
+            self._sende(roh, "application/octet-stream")
         elif self.path == "/asset/summe":
             self._sende(f"{ZUSTAND['summe']}  notizmappe-{v}-installer.sh\n".encode(), "text/plain")
         else:
@@ -102,6 +130,9 @@ def modul_laden(ordner: Path, version: str, eingerichtet: bool, quelle: str = No
     spec = importlib.util.spec_from_file_location(f"akt_{ordner.name}", ordner / "app/aktualisieren.py")
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
+    # Gegen den Testschluessel pruefen, nicht gegen den echten: signiert wird
+    # hier mit einem Paar, das nur diesen Lauf lang lebt.
+    m.SIGNATUR_SCHLUESSEL_OEFFENTLICH = TEST_OEFFENTLICH
     return m
 
 
@@ -131,6 +162,51 @@ ZUSTAND["assets"] = False
 s = modul_laden(ARBEIT / "d", "1.0.1", True).pruefen(frisch=True)
 pruefe("Release ohne Installationsdatei meldet Fehler", s["fehler"] and not s["neuer"], s)
 ZUSTAND["assets"] = True
+
+# --- Unterschrieben oder gar nicht -------------------------------------------
+#
+# Die Pruefsumme hing am selben Release wie die Datei: wer die eine austauschen
+# kann, tauscht die andere gleich mit. Die Signatur kann nur machen, wer den
+# privaten Schluessel hat. Deshalb ist sie Pflicht - fehlt sie, wird nichts
+# eingespielt, auch wenn alles andere stimmt.
+print("\nOhne Unterschrift kein Update")
+ZUSTAND["signatur"] = False
+m_ohne = modul_laden(ARBEIT / "sig1", "1.0.1", True)
+try:
+    m_ohne.einspielen()
+    pruefe("Ohne Signatur wird nicht eingespielt", False, "lief durch")
+except RuntimeError as f:
+    pruefe("Ohne Signatur wird nicht eingespielt", "Signatur" in str(f), str(f))
+ZUSTAND["signatur"] = True
+
+ZUSTAND["signatur_falsch"] = True
+m_falsch = modul_laden(ARBEIT / "sig2", "1.0.1", True)
+try:
+    m_falsch.einspielen()
+    pruefe("Eine fremde Signatur faellt durch", False, "lief durch")
+except RuntimeError as f:
+    pruefe("Eine fremde Signatur faellt durch", "passt nicht" in str(f), str(f))
+ZUSTAND["signatur_falsch"] = False
+
+# Und die Gegenprobe: mit einem anderen Schluessel geprueft, faellt auch die
+# richtige Unterschrift durch. Sonst wuerde der Test oben auch dann gruen,
+# wenn gar nicht wirklich geprueft wird.
+import base64 as _b64_2                                       # noqa: E402
+from cryptography.hazmat.primitives.asymmetric.ed25519 import (  # noqa: E402
+    Ed25519PrivateKey as _Pk,
+)
+m_fremd = modul_laden(ARBEIT / "sig3", "1.0.1", True)
+m_fremd.SIGNATUR_SCHLUESSEL_OEFFENTLICH = _b64_2.b64encode(
+    _Pk.generate().public_key().public_bytes_raw()).decode()
+try:
+    m_fremd.einspielen()
+    pruefe("Ein fremder Schluessel nimmt sie nicht an", False, "lief durch")
+except RuntimeError as f:
+    pruefe("Ein fremder Schluessel nimmt sie nicht an", "passt nicht" in str(f), str(f))
+
+pruefe("Im Programm steht ein echter Schluessel",
+       len(_b64_2.b64decode((QUELLE / "app/aktualisieren.py").read_text(encoding="utf-8")
+           .split('SIGNATUR_SCHLUESSEL_OEFFENTLICH = "')[1].split('"')[0])) == 32)
 
 m5 = modul_laden(ARBEIT / "e", "1.0.1", False)
 pruefe("Quellordner ist nicht aktualisierbar", m5.pruefen(frisch=True)["aktualisierbar"] is False)
