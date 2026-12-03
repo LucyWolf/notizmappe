@@ -386,5 +386,9 @@ jobs:
     uses: ./.github/workflows/installer.yml
     with:
       tag: ${{ github.ref_name }}
+    # Ein aufgerufener Workflow bekommt die Secrets des Aufrufers nicht von
+    # selbst - ohne diese Zeile stand SIGNATUR_SCHLUESSEL dort leer, und die
+    # setup.exe blieb unsigniert. Genau so ist 1.2.67 gescheitert.
+    secrets: inherit
     permissions:
       contents: write
