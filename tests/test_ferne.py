@@ -53,6 +53,10 @@ class Gegenserver(BaseHTTPRequestHandler):
     """Tut so, als wäre er die Serverfassung - gerade so viel wie nötig."""
 
     abgelaufen = False
+    # Antwortet der Server auf 401 mit HTML statt JSON (ein Reverse Proxy, eine
+    # Fehlerseite): die Oberfläche muss trotzdem "neu anmelden" zu sehen
+    # bekommen und keinen roten Balken.
+    html_401 = False
 
     def log_message(self, *args):
         pass
@@ -73,7 +77,13 @@ class Gegenserver(BaseHTTPRequestHandler):
             felder = parse_qs(rumpf.decode("utf-8"))
             name = (felder.get("name") or [""])[0]
             passwort = (felder.get("passwort") or [""])[0]
-            if name == "lucy" and passwort == "richtigespasswort":
+            if name == "zweitschritt" and passwort == "richtigespasswort":
+                # Passwort stimmt, jetzt fehlt der Code. Der Zwischen-Keks
+                # öffnet nichts.
+                self._antwort(303, b"", {
+                    "Location": "/zweiter-schritt",
+                    "Set-Cookie": "notizmappe_halb=halb123; HttpOnly; Path=/"})
+            elif name == "lucy" and passwort == "richtigespasswort":
                 self._antwort(303, b"", {"Location": "/",
                                          "Set-Cookie": f"notizmappe={GUELTIG}; HttpOnly; Path=/"})
             else:
@@ -102,8 +112,12 @@ class Gegenserver(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/profil":
             keks = self.headers.get("Cookie") or ""
-            if GUELTIG not in keks:
-                self._antwort(401, b'{"fehler": "Nicht angemeldet"}')
+            if Gegenserver.html_401 or GUELTIG not in keks:
+                if Gegenserver.html_401:
+                    self._antwort(401, b"<html><body>Bitte anmelden</body></html>",
+                                  {"Content-Type": "text/html"})
+                else:
+                    self._antwort(401, b'{"fehler": "Nicht angemeldet"}')
                 return
             self._antwort(200, json.dumps({"ich": "lucy", "rolle": "Verwalter",
                                            "zwei": False, "email": "",
@@ -315,6 +329,44 @@ pruefe("Auch der Baum kommt nicht aus dem eigenen Ordner",
        b.baum().get("art") == "anmelden", b.baum())
 
 Gegenserver.abgelaufen = False
+
+# Eine Serverseite (Profil, Verwaltung) antwortet nicht immer mit JSON. Steht
+# ein Proxy davor oder kommt eine Fehlerseite, war aus der abgelaufenen
+# Anmeldung ein "Der Server antwortet nicht verständlich" geworden - und statt
+# des Knopfes zum Neuanmelden stand ein roter Balken da.
+print("\nAbgelaufen, und der Server antwortet mit HTML")
+konfig.aendern(ferne_keks=GUELTIG, ferne_aktiv=True)
+Gegenserver.html_401 = True
+antwort = b.server_seite("GET", "/profil")
+pruefe("Daraus wird 'neu anmelden', nicht 'unverständlich'",
+       antwort.get("art") == "anmelden", antwort)
+pruefe("Und das Kennzeichen ist weg", not konfig.lesen().get("ferne_keks"))
+Gegenserver.html_401 = False
+
+# --- Zweiter Schritt: der alte Keks muss weg ---------------------------------
+#
+# Wer sich neu anmeldet - mit demselben oder einem anderen Namen - und dabei
+# beim zweiten Schritt landet, war vorher vielleicht angemeldet. Bleibt das
+# alte Kennzeichen liegen, steht der neue Name in der Einstellung, gearbeitet
+# wird aber weiter in der alten Sitzung: das Fenster sagt "angemeldet",
+# während der zweite Schritt noch offen ist.
+print("\nAnmeldung mit zweitem Schritt")
+konfig.aendern(ferne_keks=GUELTIG, ferne_aktiv=True, ferne_benutzer="lucy",
+               ferne_mappe="Alte Mappe")
+zwei = b.ferne_anmelden({"adresse": ADRESSE, "benutzer": "zweitschritt",
+                         "passwort": "richtigespasswort"})
+pruefe("Der Code wird verlangt", zwei.get("braucht_code") is True, zwei)
+pruefe("Das alte Kennzeichen ist weggeworfen",
+       not konfig.lesen().get("ferne_keks"), konfig.lesen().get("ferne_keks"))
+pruefe("Und der Name der alten Mappe auch",
+       not konfig.lesen().get("ferne_mappe"), konfig.lesen().get("ferne_mappe"))
+pruefe("Der Stand sagt: es fehlt der Code",
+       ferne.stand()["braucht_code"] is True and ferne.stand()["angemeldet"] is False,
+       ferne.stand())
+pruefe("Und kein Aufruf landet jetzt im eigenen Ordner",
+       b.seite_lesen("Vom Server", "Teil", "Seite").get("art") == "anmelden",
+       b.seite_lesen("Vom Server", "Teil", "Seite"))
+konfig.aendern(ferne_halb=None, ferne_keks=GUELTIG, ferne_benutzer="lucy")
 
 print()
 # --- Die Verwaltung im Fenster ------------------------------------------------

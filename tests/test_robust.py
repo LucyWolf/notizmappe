@@ -31,6 +31,9 @@ os.environ["NOTIZMAPPE_KONFIG"] = str(KONFIG)
 os.environ["NOTIZMAPPE_OPTIONEN"] = str(KONFIG / "optionen.json")
 os.environ["NOTIZMAPPE_QUELLE"] = "http://127.0.0.1:1"
 os.environ["LOCALAPPDATA"] = str(KONFIG)
+# Damit das Protokoll des Fensters im Testordner landet und nicht im echten
+# ~/.local/share/notizmappe - fenster.py rechnet seinen Ort beim Import aus.
+os.environ["XDG_DATA_HOME"] = str(KONFIG)
 sys.path.insert(0, str(WURZEL / "app"))
 
 import bruecke as bruecke_modul
@@ -99,6 +102,34 @@ print(("  ok    " if not tiefer else "FEHLER  ") + "kein angelegter Name enthäl
       + ("" if not tiefer else f"   {tiefer}"))
 if tiefer:
     fehler.append("Pfadtrenner im Namen")
+
+# Was durchfällt, muss dort landen, wo auch "Protokoll anzeigen" hinsieht.
+# Unter Linux lagen die beiden Dateien auseinander: fenster.notieren() schrieb
+# nach ~/.local/share/notizmappe, die Spuren der Brücke in den Programmordner.
+# Im Fenster stand damit alles - außer dem Fehler, den man sucht.
+import fenster                                                      # noqa: E402
+
+gleich = bruecke_modul._ins_protokoll.__code__.co_names
+print(("  ok    " if "fenster" in gleich else "FEHLER  ")
+      + "die Brücke schreibt ihre Spuren über fenster.PROTOKOLL")
+if "fenster" not in gleich:
+    fehler.append("_ins_protokoll schreibt in eine andere Datei als notieren()")
+
+try:
+    bruecke_modul._ins_protokoll("probe", RuntimeError("Probe für das Protokoll"))
+    drin = fenster.PROTOKOLL.read_text(encoding="utf-8", errors="replace")
+except OSError as f:
+    drin = f"nicht lesbar: {f}"
+gut = "Probe für das Protokoll" in drin
+print(("  ok    " if gut else "FEHLER  ")
+      + f"und sie stehen in {fenster.PROTOKOLL.name}, das die Oberfläche zeigt")
+if not gut:
+    fehler.append("Die Spur steht nicht im Protokoll des Fensters")
+sichtbar = b.protokoll_lesen(400).get("text", "")
+gut = "Probe für das Protokoll" in sichtbar
+print(("  ok    " if gut else "FEHLER  ") + "protokoll_lesen() gibt sie heraus")
+if not gut:
+    fehler.append("protokoll_lesen() zeigt die Spur nicht")
 
 print()
 print("alles gruen" if not fehler else f"{len(fehler)} FEHLER:\n - " + "\n - ".join(fehler))

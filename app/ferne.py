@@ -220,7 +220,12 @@ def anmelden(adresse: str, benutzer: str, passwort: str) -> dict:
     # dabei ist - deshalb darf er kurz hier liegen.
     halb = _keks_aus(kopf, HALBKEKS)
     if lage == 303 and halb and "zweiter-schritt" in wohin:
-        konfig.aendern(ferne_adresse=adresse, ferne_benutzer=benutzer, ferne_halb=halb)
+        # Ein Kennzeichen von vorher muss weg. Sonst steht nach einer Anmeldung
+        # mit einem anderen Namen der neue Name in der Einstellung, gearbeitet
+        # wird aber weiter mit der alten Sitzung - und das Fenster sagt
+        # "angemeldet", obwohl der zweite Schritt noch offen ist.
+        konfig.aendern(ferne_adresse=adresse, ferne_benutzer=benutzer,
+                       ferne_halb=halb, ferne_keks=None, ferne_mappe=None)
         return {"braucht_code": True, "adresse": adresse, "benutzer": benutzer}
     if "fehler=" in wohin:
         grund = urllib.parse.unquote_plus(wohin.split("fehler=", 1)[1])
@@ -352,16 +357,21 @@ def serverseite(art: str, weg: str, rumpf=None) -> dict:
     neu = _keks_aus(kopf, KEKS)
     if neu:
         konfig.aendern(ferne_keks=neu)
-    try:
-        antwort = json.loads(roh or b"{}")
-    except ValueError:
-        raise FerneFehler(f"Der Server antwortet nicht verständlich ({lage})")
     if lage == 401:
+        # Vor dem Lesen des Rumpfes, genau wie in ruf(). Andersherum wurde aus
+        # einer abgelaufenen Anmeldung "der Server antwortet nicht
+        # verstaendlich", sobald in der Antwort kein JSON stand - und statt des
+        # Knopfes zum Neuanmelden stand ein roter Balken da.
+        #
         # Nur den Keks wegwerfen, nicht den Serverbetrieb: sonst arbeitet das
         # Fenster ab jetzt im eigenen Ordner weiter, ohne dass es jemand
         # gesagt haette.
         konfig.aendern(ferne_keks=None)
         raise NichtAngemeldet(ABGELAUFEN)
+    try:
+        antwort = json.loads(roh or b"{}")
+    except ValueError:
+        raise FerneFehler(f"Der Server antwortet nicht verständlich ({lage})")
     if not isinstance(antwort, dict):
         raise FerneFehler("Der Server antwortet nicht verständlich")
     return antwort

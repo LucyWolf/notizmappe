@@ -169,6 +169,22 @@ pruefe("Endgültig löschen geht", "fehler" not in b.papierkorb_weg({"eintrag": 
 pruefe("Und ist wirklich weg", all(e["eintrag"] != einer for e in b.papierkorb()["eintraege"]))
 pruefe("Ausbrechen aus dem Papierkorb prallt ab",
        "fehler" in b.papierkorb_weg({"eintrag": "../../../etc/passwd"}))
+
+# Der Papierkorb selbst ist kein Eintrag darin. "." ergab genau ihn - und
+# "endgültig löschen" warf damit den ganzen Korb weg, mit allem, was noch
+# zurückzuholen gewesen wäre. Von der Oberfläche kommt das nicht, aus einer
+# wiederholten Anfrage oder einem Skript schon.
+wache = b.seite_anlegen(buch, absch, "Nicht wegwerfen")["name"]
+b.loeschen("seite", [buch, absch, wache])
+vorher = len(b.papierkorb()["eintraege"])
+for unsinn in (".", "..", "", "   ", "./", ".papierkorb"):
+    pruefe(f"Der Korb selbst ist kein Eintrag ({unsinn!r})",
+           "fehler" in b.papierkorb_weg({"eintrag": unsinn})
+           and "fehler" in b.papierkorb_zurueck({"eintrag": unsinn}))
+pruefe("Und er liegt noch da", (DATEN / speicher.PAPIERKORB).is_dir())
+pruefe("Mit allem, was drin lag", len(b.papierkorb()["eintraege"]) == vorher,
+       b.papierkorb()["eintraege"])
+
 geleert = b.papierkorb_leeren()
 pruefe("Leeren räumt alles weg", "fehler" not in geleert and not b.papierkorb()["eintraege"], geleert)
 

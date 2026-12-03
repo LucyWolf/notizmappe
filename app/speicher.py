@@ -279,12 +279,15 @@ def _pruefen(teile) -> list[str]:
 
 
 def pfad_von(teile: list[str]) -> Path:
-    wach()
     """Baut einen Pfad unter der Wurzel und prueft, dass er auch dort bleibt."""
+    wach()
     ziel = wurzel().joinpath(*_pruefen(teile))
     w = wurzel().resolve()
-    # resolve() auch fuer noch nicht existierende Pfade (strict=False ist Standard)
-    if not str(ziel.resolve()).startswith(str(w)):
+    # resolve() auch fuer noch nicht existierende Pfade (strict=False ist Standard).
+    # is_relative_to() statt eines Vergleichs der Zeichenkette: "/daten-alt"
+    # faengt mit "/daten" an, liegt aber nicht darin - ein Verweis dorthin waere
+    # sonst durchgegangen.
+    if not ziel.resolve().is_relative_to(w):
         raise SpeicherFehler("Pfad verlaesst den Datenordner")
     return ziel
 
@@ -537,7 +540,7 @@ def anhang_lesen(buch: str, abschnitt: str, seite: str, datei: str) -> Path:
     pfad = anhang_ordner(buch, abschnitt, seite) / name
     # Noch einmal nachsehen, dass der Pfad wirklich im Anhangsordner liegt - slug()
     # soll das schon verhindern, aber hier wird eine Datei ausgeliefert.
-    if not str(pfad.resolve()).startswith(str(anhang_ordner(buch, abschnitt, seite).resolve())):
+    if not pfad.resolve().is_relative_to(anhang_ordner(buch, abschnitt, seite).resolve()):
         raise SpeicherFehler("Pfad verlaesst den Anhangsordner")
     if not pfad.is_file():
         raise SpeicherFehler("Anhang gibt es nicht")
@@ -962,9 +965,16 @@ def _beiwerk(korb: Path, name: str) -> list[Path]:
 
 def _korbeintrag(eintrag: str) -> Path:
     korb = wurzel() / PAPIERKORB
-    name = slug(eintrag) if "/" in eintrag or "\\" in eintrag else eintrag
+    name = slug(eintrag) if "/" in eintrag or "\\" in eintrag else (eintrag or "")
+    # Gemeint ist immer ein Eintrag IM Papierkorb, nie der Korb selbst. "." und
+    # "" ergaben beide den Ordner - und "endgueltig loeschen" warf damit den
+    # ganzen Papierkorb weg, mit allem, was noch zurueckzuholen gewesen waere.
+    if name in ("", ".", "..") or "/" in name or "\\" in name:
+        raise SpeicherFehler("Den Eintrag gibt es im Papierkorb nicht")
     ziel = (korb / name).resolve()
-    if not str(ziel).startswith(str(korb.resolve())) or not ziel.exists():
+    # Direkt im Korb liegen, nicht irgendwo darunter: der Vergleich auf den
+    # Anfang des Pfades allein liess "." durch.
+    if ziel.parent != korb.resolve() or not ziel.exists():
         raise SpeicherFehler("Den Eintrag gibt es im Papierkorb nicht")
     return ziel
 

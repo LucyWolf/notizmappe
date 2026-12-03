@@ -107,14 +107,25 @@ def _ins_protokoll(wo: str, x: Exception) -> None:
     import traceback
     traceback.print_exc()
     try:
-        import aktualisieren
-        datei = aktualisieren.PROTOKOLL.with_name("fenster.log")
+        # In dieselbe Datei wie fenster.notieren() - und nicht daneben. Unter
+        # Linux lag die eine im Programmordner und die andere unter
+        # ~/.local/share: "Protokoll anzeigen" im Fenster zeigte damit genau
+        # die Spuren NICHT, um die es hier geht.
+        import fenster                                       # noqa: PLC0415
+        datei = fenster.PROTOKOLL
         datei.parent.mkdir(parents=True, exist_ok=True)
         if datei.exists() and datei.stat().st_size > 1024 * 1024:
             datei.unlink()                      # nicht endlos wachsen lassen
         with datei.open("a", encoding="utf-8") as p:
             p.write(f"\n--- {time.strftime('%Y-%m-%d %H:%M:%S')}  bei {wo}\n")
-            p.write(traceback.format_exc())
+            # Der Fehler selbst, und zwar aus dem Argument. format_exc() allein
+            # kennt nur die Ausnahme, die gerade behandelt wird - wird diese
+            # Stelle von woanders aufgerufen, stand dort "NoneType: None" und
+            # die eigentliche Meldung fehlte.
+            p.write(f"{type(x).__name__}: {x}\n")
+            spur = traceback.format_exc()
+            if "NoneType: None" not in spur:
+                p.write(spur)
     except Exception:                           # noqa: BLE001 - Protokoll ist nett, nicht wichtig
         pass
 
@@ -917,6 +928,7 @@ class Bruecke:
     def ordner_setzen(self, rumpf: dict) -> dict:
         """Datenordner umstellen. Gilt sofort; die Oberflaeche laedt danach neu,
         damit keine offene Seite noch auf den alten Ordner zeigt."""
+        rumpf = _woerterbuch(rumpf)
         if speicher.ordner_quelle() == "umgebung":
             raise Abbruch("Der Ordner ist über NOTIZEN_ORDNER fest vorgegeben")
         if rumpf.get("standard"):
