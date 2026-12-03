@@ -920,14 +920,23 @@ function wahlStrecken(stand, ecke, dx, dy) {
   const vx = dx / zoom, vy = dy / zoom;
   const links = ecke.indexOf('w') >= 0, rechts = ecke.indexOf('e') >= 0;
   const oben = ecke.indexOf('n') >= 0, unten = ecke.indexOf('s') >= 0;
+  // Eine genau waagerechte oder senkrechte Linie hat in einer Richtung die
+  // Ausdehnung 0. Dort gibt es nichts zu strecken - teilte man durch die 0,
+  // sprang die Linie an den Rand oder wurde beim Speichern zu NaN und war weg.
   let fx = 1, fy = 1;
-  if (rechts) fx = (breit + vx) / breit;
-  if (links) fx = (breit - vx) / breit;
-  if (unten) fy = (hoch + vy) / hoch;
-  if (oben) fy = (hoch - vy) / hoch;
-  // Nicht kleiner als handhabbar und nie umklappen.
-  if (breit * fx < WAHL_MINDEST) fx = WAHL_MINDEST / breit;
-  if (hoch * fy < WAHL_MINDEST) fy = WAHL_MINDEST / hoch;
+  if (breit > 0.5) {
+    if (rechts) fx = (breit + vx) / breit;
+    if (links) fx = (breit - vx) / breit;
+    // Nicht kleiner als handhabbar und nie umklappen - aber nur, wenn an
+    // dieser Seite gezogen wird: sonst blies ein Zug nach rechts eine fast
+    // flache Linie auf WAHL_MINDEST Hoehe auf.
+    if ((links || rechts) && breit * fx < Math.min(breit, WAHL_MINDEST)) fx = Math.min(breit, WAHL_MINDEST) / breit;
+  }
+  if (hoch > 0.5) {
+    if (unten) fy = (hoch + vy) / hoch;
+    if (oben) fy = (hoch - vy) / hoch;
+    if ((oben || unten) && hoch * fy < Math.min(hoch, WAHL_MINDEST)) fy = Math.min(hoch, WAHL_MINDEST) / hoch;
+  }
   const ax = links ? stand.g.x2 : stand.g.x1;
   const ay = oben ? stand.g.y2 : stand.g.y1;
   wahlSetzen(stand, 0, 0, fx, fy, ax, ay);
