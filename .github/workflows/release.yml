@@ -216,7 +216,18 @@ jobs:
           python tools/signatur.py pruefen "${dateien[@]}"
 
       - name: Release anlegen und anhaengen
-        uses: softprops/action-gh-release@v2
+        # Auf den Commit festgenagelt statt auf "v2". Ein Tag ist nur ein
+        # Zeiger: wer das fremde Repo uebernimmt, kann ihn auf anderen Code
+        # umhaengen, und der laeuft dann in diesem Job - in dem Job, der die
+        # unterschriebenen Installationsdateien in der Hand hat und das
+        # Release anlegt. Genau so ist im Maerz 2025 tj-actions/changed-files
+        # bei tausenden Repos zum Datenabfluss geworden. Ein Commit laesst sich
+        # nicht umhaengen.
+        #
+        # Das heisst: Updates dieser Action kommen nicht mehr von selbst. Beim
+        # naechsten Anfassen hier nachsehen, welcher Commit zu v2 gehoert:
+        #   gh api repos/softprops/action-gh-release/git/ref/tags/v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65  # v2
         with:
           tag_name: ${{ github.ref_name }}
           name: Notizmappe ${{ github.ref_name }}
