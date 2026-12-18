@@ -2260,10 +2260,7 @@ rechtsmenue.addEventListener('click', async (ev) => {
       catch (f) { document.execCommand('copy'); }
       if (tun === 'ausschneiden') document.execCommand('delete');
     } else if (tun === 'einfuegen') {
-      let text = '';
-      try { text = await navigator.clipboard.readText(); }
-      catch (f) { sagen('Einfügen geht hier nur mit Strg+V', 3000); return; }
-      document.execCommand('insertText', false, text);
+      await einfuegenText();
     } else if (tun === 'herunterladen') {
       // Derselbe Weg am eigenen Rechner wie am Server: die Brücke holt die
       // Datei dort, wo die Notiz gerade liegt, und fragt dann, wohin damit.
@@ -4745,6 +4742,47 @@ function flBlockSetzen(name, wert) {
 function flAusrichten(wert) { flBlockSetzen(FL_AUS_ATTR, wert); }
 function flAbstand(wert) { flBlockSetzen(FL_ZA_ATTR, wert); }
 
+/* Text aus der Zwischenablage einfuegen. Drei Wege, in dieser Reihenfolge:
+   1. die Webansicht selbst (nur mit sicherem Kontext, also HTTPS),
+   2. das Programm liest sie ueber die Bruecke (nur im Fenster),
+   3. ein kleines Feld, in das man Strg+V drueckt - das darf jeder Browser.
+   Vorher ging nur Weg 1, und der fehlt im Fenster (die Seite hat keine
+   Adresse) wie im Browser ueber http: "Einfuegen" tat nichts. */
+async function einfuegenText() {
+  const sel = window.getSelection();
+  const bereich = sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
+  let text = null;
+  try { text = await navigator.clipboard.readText(); } catch (f) { text = null; }
+  if (text === null) {
+    try {
+      const b = await bruecke();
+      const r = await b.zwischenablage_lesen();
+      if (r && typeof r.text === 'string') text = r.text;
+    } catch (f) { text = null; }
+  }
+  if (text !== null) {
+    if (bereich) { sel.removeAllRanges(); sel.addRange(bereich); }
+    document.execCommand('insertText', false, text);
+    return;
+  }
+  const feld = document.createElement('textarea');
+  feld.placeholder = 'Hier Strg+V drücken …';
+  feld.style.cssText = 'position:fixed;left:50%;top:40%;transform:translateX(-50%);'
+    + 'width:320px;height:70px;z-index:99999;padding:8px;';
+  const weg = () => feld.remove();
+  feld.addEventListener('paste', (ev) => {
+    ev.preventDefault();
+    const t = (ev.clipboardData && ev.clipboardData.getData('text/plain')) || '';
+    weg();
+    if (bereich) { sel.removeAllRanges(); sel.addRange(bereich); }
+    if (t) document.execCommand('insertText', false, t);
+  });
+  feld.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') weg(); });
+  feld.addEventListener('blur', () => setTimeout(weg, 150));
+  document.body.append(feld);
+  feld.focus();
+}
+
 /* Ausschneiden, Kopieren, Einfuegen als Knoepfe. Dieselbe Vorsicht wie im
    Rechtsklick-Menue: je nach Webansicht darf mal die Zwischenablage des
    Systems, mal nur der alte Befehl. */
@@ -4757,10 +4795,7 @@ async function flAblage(tun) {
       if (tun === 'ausschneiden') { document.execCommand('delete'); gemerkt(); }
       return;
     }
-    let text = '';
-    try { text = await navigator.clipboard.readText(); }
-    catch (f) { sagen('Einfügen geht hier nur mit Strg+V', 3000); return; }
-    document.execCommand('insertText', false, text);
+    await einfuegenText();
     gemerkt();
   } catch (f) {
     melden('Ging nicht: ' + f.message);

@@ -801,7 +801,7 @@ pruefe("Gerechnet wird gegen den Stand beim Anfassen",
 pruefe("Der gegenueberliegende Punkt bleibt liegen",
        "const ax = links ? stand.g.x2 : stand.g.x1;" in js)
 pruefe("Nichts wird kleiner als handhabbar",
-       "WAHL_MINDEST" in js and "breit * fx < WAHL_MINDEST" in js)
+       "WAHL_MINDEST" in js and "breit * fx < Math.min(breit, WAHL_MINDEST)" in js)
 pruefe("Kaesten und Striche gehen durch dieselbe Rechnung",
        "function wahlSetzen" in js
        and "s.e.x = Math.max(0, Math.round(ax + (s.x + vx - ax) * fx));" in js

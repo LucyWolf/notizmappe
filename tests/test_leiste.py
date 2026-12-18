@@ -61,6 +61,7 @@ for muster, name in ((r"^function el\(.*?^\}", "el"),
                      (r"^function flBlockSetzen\(.*?^\}", "flBlockSetzen"),
                      (r"^function flAusrichten\(.*?$", "flAusrichten"),
                      (r"^function flAbstand\(.*?$", "flAbstand"),
+                     (r"^async function einfuegenText\(.*?^\}", "einfuegenText"),
                      (r"^async function flAblage\(.*?^\}", "flAblage"),
                      (r"^function flBefehl\(.*?^\}", "flBefehl"),
                      (r"^function flSchriftenSpiegeln\(.*?^\}", "flSchriftenSpiegeln"),
@@ -264,8 +265,15 @@ class Knoten {
 
 const wurzel = new Knoten('body');
 const befehle = [];            // was unten ankommt
+// Die Bruecke gibt die Zwischenablage nicht her (am Server, oder kein Werkzeug).
+async function bruecke() { return { zwischenablage_lesen: async () => ({ fehler: 'nein' }) }; }
 const document = {
-  createElement: (a) => new Knoten(a),
+  body: { append: () => befehle.push(['feld-fuer-strg-v']) },
+  createElement: (a) => {
+    const k = new Knoten(a);
+    if (a === 'textarea') { k.style = {}; k.focus = () => {}; k.addEventListener = () => {}; }
+    return k;
+  },
   querySelector: (w) => wurzel.querySelector(w),
   querySelectorAll: (w) => wurzel.querySelectorAll(w),
   execCommand: (befehl, zeig, wert) => { befehle.push(['execCommand', befehl, wert]); return true; },
@@ -482,7 +490,7 @@ const zeile = new Knoten('li');
 zeile.nodeType = 1;
 ol.append(zeile);
 zeile.closest = (w) => (w === 'ol' ? ol : null);
-auswahl = { rangeCount: 1, getRangeAt: () => ({ startContainer: zeile }) };
+auswahl = { rangeCount: 1, getRangeAt: () => ({ startContainer: zeile, cloneRange() { return this; } }), removeAllRanges() {}, addRange() {} };
 befehle.length = 0;
 kacheln.find((k) => k.textContent.startsWith('(1)')).klick();
 ergebnis.in_liste = befehle.slice();
@@ -523,7 +531,7 @@ ergebnis.in_punkten = befehle.slice();
 ergebnis.zgesetzt = ul.merkmale['data-art'] || null;
 
 /* "Keine" macht die Liste wieder weg */
-auswahl = { rangeCount: 1, getRangeAt: () => ({ startContainer: zeile }) };
+auswahl = { rangeCount: 1, getRangeAt: () => ({ startContainer: zeile, cloneRange() { return this; } }), removeAllRanges() {}, addRange() {} };
 schonListe = true;
 ol.merkmale = {};
 befehle.length = 0;
@@ -736,7 +744,8 @@ auswahl = {
   rangeCount: 1,
   isCollapsed: false,
   toString: () => 'markiert',
-  getRangeAt: () => ({ startContainer: absatz1, intersectsNode: () => true }),
+  getRangeAt: () => ({ startContainer: absatz1, intersectsNode: () => true, cloneRange() { return this; } }),
+  removeAllRanges() {}, addRange() {},
 };
 const ruhe = () => new Promise((f) => setTimeout(f, 0));
 
@@ -1057,9 +1066,9 @@ pruefe("Einfügen schreibt den Text hinein",
        d["einfuegen"] == [["execCommand", "insertText", "aus der Ablage"],
                           ["gemerkt", None]], d["einfuegen"])
 # Keine Beschwichtigung, sondern der Weg, der dann noch geht.
-pruefe("darf die Ansicht nicht an die Ablage, steht der Tastenweg da",
-       d["einfuegen_verboten"] == [["sagen", "Einfügen geht hier nur mit Strg+V"]],
-       d["einfuegen_verboten"])
+# Weder Webansicht noch Bruecke geben sie her: dann das Feld fuer Strg+V.
+pruefe("darf die Ansicht nicht an die Ablage, kommt das Feld fuer Strg+V",
+       d["einfuegen_verboten"][:1] == [["feld-fuer-strg-v"]], d["einfuegen_verboten"])
 pruefe("und Kopieren fällt auf den alten Befehl zurück",
        d["kopieren_alt"] == [["execCommand", "copy", None]], d["kopieren_alt"])
 

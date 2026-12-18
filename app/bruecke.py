@@ -966,6 +966,32 @@ class Bruecke:
         return aktualisieren.neu_starten()
 
     @_gefasst
+    def zwischenablage_lesen(self) -> dict:
+        """Text aus der Zwischenablage des Systems.
+
+        Die Webansicht gibt sie einer Seite ohne Adresse nicht heraus, also
+        liest das Programm sie selbst. Nur lokal: am Server waere es die
+        Zwischenablage des Servers, nicht die des Benutzers.
+        """
+        if sys.platform == "win32":
+            befehle = [["powershell", "-NoProfile", "-Command", "Get-Clipboard -Raw"]]
+        else:
+            befehle = [["wl-paste", "--no-newline"],
+                       ["xclip", "-selection", "clipboard", "-o"],
+                       ["xsel", "--clipboard", "--output"]]
+        for b in befehle:
+            try:
+                lauf = subprocess.run(b, capture_output=True, timeout=5)
+            except (OSError, subprocess.TimeoutExpired):
+                continue
+            if lauf.returncode == 0:
+                text = lauf.stdout.decode("utf-8", "replace")
+                if sys.platform == "win32":
+                    text = text.rstrip("\r\n")
+                return {"text": text[:2_000_000]}
+        raise Abbruch("Die Zwischenablage ließ sich nicht lesen")
+
+    @_gefasst
     def datei_speichern(self, rumpf: dict) -> dict:
         """Etwas aus der Oberflaeche als Datei ablegen - zum Beispiel den Export.
 
