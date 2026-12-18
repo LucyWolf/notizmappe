@@ -2220,6 +2220,9 @@ function anhangUnter(ziel) {
 // Worauf sich "Herunterladen" im Menü bezieht. Beim Öffnen gesetzt, nicht
 // beim Klicken: bis dahin ist der Zeiger längst woanders.
 let menueAnhang = null;
+// Wohin "Einfügen" einen neuen Kasten legt, wenn der Rechtsklick auf leerer
+// Fläche war (also in keinem Text steht).
+let menuePlatz = null;
 
 document.addEventListener('contextmenu', (ev) => {
   if (ev.target.closest('#einstellungen')) return;
@@ -2234,7 +2237,15 @@ document.addEventListener('contextmenu', (ev) => {
   }
   rechtsmenue.querySelector('[data-tun="ausschneiden"]').disabled = !(imText && etwasMarkiert);
   rechtsmenue.querySelector('[data-tun="kopieren"]').disabled = !etwasMarkiert;
-  rechtsmenue.querySelector('[data-tun="einfuegen"]').disabled = !imText;
+  menuePlatz = null;
+  if (!imText && offen && flaeche.contains(ev.target) && !ev.target.closest('.kasten')) {
+    const fr = flaeche.getBoundingClientRect();
+    menuePlatz = {
+      x: Math.max(0, Math.round((ev.clientX - fr.left) / zoom / RASTER) * RASTER),
+      y: Math.max(0, Math.round((ev.clientY - fr.top) / zoom / RASTER) * RASTER),
+    };
+  }
+  rechtsmenue.querySelector('[data-tun="einfuegen"]').disabled = !(imText || menuePlatz);
   rechtsmenue.querySelector('[data-tun="alles"]').disabled = !imText;
   rechtsmenue.hidden = false;
   // Ins Bild rücken, falls am Rand geklickt wurde
@@ -2260,6 +2271,8 @@ rechtsmenue.addEventListener('click', async (ev) => {
       catch (f) { document.execCommand('copy'); }
       if (tun === 'ausschneiden') document.execCommand('delete');
     } else if (tun === 'einfuegen') {
+      // Auf leerer Fläche: erst ein Textkasten an der Klickstelle, dann hinein.
+      if (menuePlatz) { kastenNeu(menuePlatz.x, menuePlatz.y); angefasst(); menuePlatz = null; }
       await einfuegenText();
     } else if (tun === 'herunterladen') {
       // Derselbe Weg am eigenen Rechner wie am Server: die Brücke holt die
