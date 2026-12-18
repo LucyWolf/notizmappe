@@ -61,6 +61,7 @@ for muster, name in ((r"^function el\(.*?^\}", "el"),
                      (r"^function flBlockSetzen\(.*?^\}", "flBlockSetzen"),
                      (r"^function flAusrichten\(.*?$", "flAusrichten"),
                      (r"^function flAbstand\(.*?$", "flAbstand"),
+                     (r"^async function textAusAblage\(.*?^\}", "textAusAblage"),
                      (r"^async function einfuegenText\(.*?^\}", "einfuegenText"),
                      (r"^async function flAblage\(.*?^\}", "flAblage"),
                      (r"^function flBefehl\(.*?^\}", "flBefehl"),
@@ -284,6 +285,8 @@ const document = {
   getElementById: (id) => bekannt[id] || null,
 };
 let stand = {};
+let einfuegePlatz = null;
+function platzStandard() { return { x: 0, y: 0 }; }
 const bekannt = {};
 // Die Flaeche, auf der ein Schreibbereich landet.
 const buehne = { scrollLeft: 0, scrollTop: 0 };
@@ -1067,8 +1070,10 @@ pruefe("Einfügen schreibt den Text hinein",
                           ["gemerkt", None]], d["einfuegen"])
 # Keine Beschwichtigung, sondern der Weg, der dann noch geht.
 # Weder Webansicht noch Bruecke geben sie her: dann das Feld fuer Strg+V.
-pruefe("darf die Ansicht nicht an die Ablage, kommt das Feld fuer Strg+V",
-       d["einfuegen_verboten"][:1] == [["feld-fuer-strg-v"]], d["einfuegen_verboten"])
+# Kein Feld mehr: die Stelle wird gemerkt, das naechste Strg+V legt den Kasten an.
+pruefe("darf die Ansicht nicht an die Ablage, wartet es auf Strg+V",
+       d["einfuegen_verboten"][:1] == [["sagen", "Strg+V drücken – dann entsteht hier ein Kasten"]],
+       d["einfuegen_verboten"])
 pruefe("und Kopieren fällt auf den alten Befehl zurück",
        d["kopieren_alt"] == [["execCommand", "copy", None]], d["kopieren_alt"])
 

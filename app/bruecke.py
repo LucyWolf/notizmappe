@@ -992,6 +992,44 @@ class Bruecke:
         raise Abbruch("Die Zwischenablage ließ sich nicht lesen")
 
     @_gefasst
+    def zwischenablage_bild(self) -> dict:
+        """Ein Bild aus der Zwischenablage des Systems, als PNG in base64.
+
+        Liegt keins darin, kommt ein leeres Woerterbuch - das ist kein Fehler,
+        sondern der Normalfall, wenn Text kopiert wurde. Nur lokal, wie
+        zwischenablage_lesen.
+        """
+        import base64
+        if sys.platform == "win32":
+            skript = ("Add-Type -AssemblyName System.Windows.Forms,System.Drawing;"
+                      "$i=[Windows.Forms.Clipboard]::GetImage();"
+                      "if($i){$m=New-Object IO.MemoryStream;"
+                      "$i.Save($m,[Drawing.Imaging.ImageFormat]::Png);"
+                      "[Convert]::ToBase64String($m.ToArray())}")
+            befehle = [["powershell", "-NoProfile", "-STA", "-Command", skript]]
+        else:
+            befehle = [["wl-paste", "--type", "image/png"],
+                       ["xclip", "-selection", "clipboard", "-t", "image/png", "-o"]]
+        for b in befehle:
+            try:
+                lauf = subprocess.run(b, capture_output=True, timeout=10)
+            except (OSError, subprocess.TimeoutExpired):
+                continue
+            if lauf.returncode != 0 or not lauf.stdout:
+                continue
+            if sys.platform == "win32":
+                try:
+                    roh = base64.b64decode(lauf.stdout.strip(), validate=True)
+                except ValueError:
+                    continue
+            else:
+                roh = lauf.stdout
+            if roh[:8] == b"\x89PNG\r\n\x1a\n" and len(roh) <= 40 * 1024 * 1024:
+                return {"daten": base64.b64encode(roh).decode("ascii"),
+                        "medientyp": "image/png"}
+        return {}
+
+    @_gefasst
     def datei_speichern(self, rumpf: dict) -> dict:
         """Etwas aus der Oberflaeche als Datei ablegen - zum Beispiel den Export.
 

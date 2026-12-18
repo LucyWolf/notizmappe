@@ -1749,11 +1749,24 @@ for (const art of ['dragenter', 'dragover', 'drop']) {
 // Bild aus der Zwischenablage: landet als Datei, nicht als Text im Kasten.
 document.addEventListener('paste', (ev) => {
   const dateien = Array.from((ev.clipboardData && ev.clipboardData.files) || []);
-  if (!dateien.length) return;
-  ev.preventDefault();
   const k = document.activeElement && document.activeElement.closest('.kasten');
   const e = k && elemente.find((x) => x.id === k.dataset.id);
-  dateienAnnehmen(dateien, e ? e.x : 40, e ? e.y + 60 : 40);
+  const platz = einfuegePlatz;
+  einfuegePlatz = null;
+  if (dateien.length) {
+    ev.preventDefault();
+    dateienAnnehmen(dateien, e ? e.x : platz ? platz.x : 40, e ? e.y + 60 : platz ? platz.y : 40);
+    return;
+  }
+  // Text, aber nirgends getippt: ein neuer Kasten statt ins Leere.
+  if (e || !offen || ev.target.closest('input, textarea, select, [contenteditable]')) return;
+  const roh = ev.clipboardData && ev.clipboardData.getData('text/plain');
+  if (!roh) return;
+  ev.preventDefault();
+  const p = platz || platzStandard();
+  kastenNeu(p.x, p.y);
+  angefasst();
+  document.execCommand('insertText', false, roh);
 });
 
 $('#anhang').addEventListener('click', () => {
@@ -2272,8 +2285,8 @@ rechtsmenue.addEventListener('click', async (ev) => {
       if (tun === 'ausschneiden') document.execCommand('delete');
     } else if (tun === 'einfuegen') {
       // Auf leerer Fläche: erst ein Textkasten an der Klickstelle, dann hinein.
-      if (menuePlatz) { kastenNeu(menuePlatz.x, menuePlatz.y); angefasst(); menuePlatz = null; }
-      await einfuegenText();
+      const platz = menuePlatz; menuePlatz = null;
+      await einfuegenText(platz);
     } else if (tun === 'herunterladen') {
       // Derselbe Weg am eigenen Rechner wie am Server: die Brücke holt die
       // Datei dort, wo die Notiz gerade liegt, und fragt dann, wohin damit.
@@ -4755,45 +4768,79 @@ function flBlockSetzen(name, wert) {
 function flAusrichten(wert) { flBlockSetzen(FL_AUS_ATTR, wert); }
 function flAbstand(wert) { flBlockSetzen(FL_ZA_ATTR, wert); }
 
-/* Text aus der Zwischenablage einfuegen. Drei Wege, in dieser Reihenfolge:
-   1. die Webansicht selbst (nur mit sicherem Kontext, also HTTPS),
-   2. das Programm liest sie ueber die Bruecke (nur im Fenster),
-   3. ein kleines Feld, in das man Strg+V drueckt - das darf jeder Browser.
-   Vorher ging nur Weg 1, und der fehlt im Fenster (die Seite hat keine
-   Adresse) wie im Browser ueber http: "Einfuegen" tat nichts. */
-async function einfuegenText() {
+/* Einfuegen aus der Zwischenablage - Text oder Bild.
+   Steht der Zeiger in einem Text, geht es dorthin. Sonst (leere Flaeche, oder
+   "platz" ist gegeben) entsteht an der Stelle ein neuer Kasten:
+     Text -> Textkasten mit dem Text, Bild -> Bildkasten.
+   Gelesen wird in dieser Reihenfolge: Webansicht (nur mit sicherem Kontext,
+   also HTTPS), dann das Programm ueber die Bruecke (nur im Fenster). Geht
+   beides nicht - zum Beispiel im Browser ueber http -, bleibt kein Feld
+   uebrig: die Stelle wird gemerkt, und das naechste Strg+V legt dort den
+   Kasten an (siehe "paste" auf dem Dokument). */
+let einfuegePlatz = null;     // { x, y } - wartet auf Strg+V
+
+function platzStandard() {
+  return {
+    x: Math.round((buehne.scrollLeft + 80) / zoom / RASTER) * RASTER,
+    y: Math.round((buehne.scrollTop + 80) / zoom / RASTER) * RASTER,
+  };
+}
+
+async function bildAusAblage() {
+  try {
+    if (navigator.clipboard && navigator.clipboard.read) {
+      for (const eintrag of await navigator.clipboard.read()) {
+        const art = eintrag.types.find((t) => t.startsWith('image/'));
+        if (art) {
+          const blob = await eintrag.getType(art);
+          return new File([blob], 'Bild.' + (art.split('/')[1] || 'png'), { type: art });
+        }
+      }
+    }
+  } catch (f) { /* nicht erlaubt - naechster Weg */ }
+  try {
+    const b = await bruecke();
+    const r = await b.zwischenablage_bild();
+    if (r && r.daten) {
+      const roh = atob(r.daten);
+      const feld = new Uint8Array(roh.length);
+      for (let i = 0; i < roh.length; i++) feld[i] = roh.charCodeAt(i);
+      return new File([feld], 'Bild.png', { type: r.medientyp || 'image/png' });
+    }
+  } catch (f) { /* kein Bild oder keine Bruecke */ }
+  return null;
+}
+
+async function textAusAblage() {
+  try { return await navigator.clipboard.readText(); } catch (f) { /* weiter */ }
+  try {
+    const b = await bruecke();
+    const r = await b.zwischenablage_lesen();
+    if (r && typeof r.text === 'string') return r.text;
+  } catch (f) { /* weiter */ }
+  return null;
+}
+
+async function einfuegenText(platz) {
   const sel = window.getSelection();
-  const bereich = sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
-  let text = null;
-  try { text = await navigator.clipboard.readText(); } catch (f) { text = null; }
-  if (text === null) {
-    try {
-      const b = await bruecke();
-      const r = await b.zwischenablage_lesen();
-      if (r && typeof r.text === 'string') text = r.text;
-    } catch (f) { text = null; }
+  const bereich = !platz && sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
+  if (platz) {
+    const bild = await bildAusAblage();
+    if (bild) { await dateienAnnehmen([bild], platz.x, platz.y); return; }
   }
+  const text = await textAusAblage();
   if (text !== null) {
-    if (bereich) { sel.removeAllRanges(); sel.addRange(bereich); }
+    if (platz) {
+      if (!text) { sagen('Die Zwischenablage ist leer', 2000); return; }
+      kastenNeu(platz.x, platz.y);
+      angefasst();
+    } else if (bereich) { sel.removeAllRanges(); sel.addRange(bereich); }
     document.execCommand('insertText', false, text);
     return;
   }
-  const feld = document.createElement('textarea');
-  feld.placeholder = 'Hier Strg+V drücken …';
-  feld.style.cssText = 'position:fixed;left:50%;top:40%;transform:translateX(-50%);'
-    + 'width:320px;height:70px;z-index:99999;padding:8px;';
-  const weg = () => feld.remove();
-  feld.addEventListener('paste', (ev) => {
-    ev.preventDefault();
-    const t = (ev.clipboardData && ev.clipboardData.getData('text/plain')) || '';
-    weg();
-    if (bereich) { sel.removeAllRanges(); sel.addRange(bereich); }
-    if (t) document.execCommand('insertText', false, t);
-  });
-  feld.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') weg(); });
-  feld.addEventListener('blur', () => setTimeout(weg, 150));
-  document.body.append(feld);
-  feld.focus();
+  // Nichts lesbar: Stelle merken, Strg+V macht den Rest.
+  einfuegePlatz = platz || platzStandard();
+  sagen('Strg+V drücken – dann entsteht hier ein Kasten', 5000);
 }
 
 /* Ausschneiden, Kopieren, Einfuegen als Knoepfe. Dieselbe Vorsicht wie im
