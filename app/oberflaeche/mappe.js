@@ -2286,6 +2286,7 @@ rechtsmenue.addEventListener('click', async (ev) => {
     } else if (tun === 'einfuegen') {
       // Auf leerer Fläche: erst ein Textkasten an der Klickstelle, dann hinein.
       const platz = menuePlatz; menuePlatz = null;
+      insProtokoll('Einfügen: Menü, ' + (platz ? 'leere Fläche ' + platz.x + '/' + platz.y : 'im Text'));
       await einfuegenText(platz);
     } else if (tun === 'herunterladen') {
       // Derselbe Weg am eigenen Rechner wie am Server: die Brücke holt die
@@ -4833,9 +4834,11 @@ async function einfuegenText(platz) {
   const bereich = !platz && sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
   if (platz) {
     const bild = await bildAusAblage();
+    insProtokoll('Einfügen: Bild ' + (bild ? bild.size + ' Byte' : 'keins'));
     if (bild) { await dateienAnnehmen([bild], platz.x, platz.y); return; }
   }
   const text = await textAusAblage();
+  insProtokoll('Einfügen: Text ' + (text === null ? 'nicht lesbar' : text.length + ' Zeichen'));
   if (text !== null) {
     if (platz) {
       if (!text) { sagen('Die Zwischenablage ist leer', 2000); return; }
@@ -4847,6 +4850,7 @@ async function einfuegenText(platz) {
   }
   // Nichts lesbar: Stelle merken, Strg+V macht den Rest.
   einfuegePlatz = platz || platzStandard();
+  insProtokoll('Einfügen: wartet auf Strg+V');
   sagen('Strg+V drücken – dann entsteht hier ein Kasten', 5000);
 }
 

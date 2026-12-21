@@ -322,6 +322,7 @@ function gemerkt() { befehle.push(['gemerkt', null]); }
 let auswahl = null;
 const console = { error: () => {} };
 function sagen(text) { befehle.push(['sagen', text]); }
+function insProtokoll() {}
 function melden(text) { befehle.push(['melden', text]); }
 let antwortPrompt = null;
 function prompt() { return antwortPrompt; }
