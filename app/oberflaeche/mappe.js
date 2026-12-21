@@ -2251,7 +2251,7 @@ document.addEventListener('contextmenu', (ev) => {
   rechtsmenue.querySelector('[data-tun="ausschneiden"]').disabled = !(imText && etwasMarkiert);
   rechtsmenue.querySelector('[data-tun="kopieren"]').disabled = !etwasMarkiert;
   menuePlatz = null;
-  if (!imText && offen && flaeche.contains(ev.target) && !ev.target.closest('.kasten')) {
+  if (!imText && offen && buehne.contains(ev.target) && !ev.target.closest('.kasten')) {
     const fr = flaeche.getBoundingClientRect();
     menuePlatz = {
       x: Math.max(0, Math.round((ev.clientX - fr.left) / zoom / RASTER) * RASTER),
@@ -4786,10 +4786,17 @@ function platzStandard() {
   };
 }
 
+/* WebKit fragt bei clipboard.read/readText manchmal nach einer Erlaubnis, die
+   nie kommt - das Versprechen bleibt dann ewig offen und "Einfuegen" tut
+   nichts. Deshalb eine Zeitgrenze, danach der naechste Weg. */
+function binnen(versprechen, ms) {
+  return Promise.race([versprechen, new Promise((_, nein) => setTimeout(nein, ms))]);
+}
+
 async function bildAusAblage() {
   try {
     if (navigator.clipboard && navigator.clipboard.read) {
-      for (const eintrag of await navigator.clipboard.read()) {
+      for (const eintrag of await binnen(navigator.clipboard.read(), 1500)) {
         const art = eintrag.types.find((t) => t.startsWith('image/'));
         if (art) {
           const blob = await eintrag.getType(art);
@@ -4812,7 +4819,7 @@ async function bildAusAblage() {
 }
 
 async function textAusAblage() {
-  try { return await navigator.clipboard.readText(); } catch (f) { /* weiter */ }
+  try { return await binnen(navigator.clipboard.readText(), 1500); } catch (f) { /* weiter */ }
   try {
     const b = await bruecke();
     const r = await b.zwischenablage_lesen();
