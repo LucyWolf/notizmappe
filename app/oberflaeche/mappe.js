@@ -1809,6 +1809,17 @@ document.addEventListener('keydown', (ev) => {
     leertaste = true; ev.preventDefault();
   }
   if ((ev.ctrlKey || ev.metaKey) && ev.key === 's') { ev.preventDefault(); speichernJetzt(); }
+  // Strg+V auf leerer Flaeche: erst der Kasten, dann fuegt die Ansicht ganz
+  // von selbst in ihn ein (Text wie Bild). Ohne das gibt es nirgends ein Ziel.
+  if ((ev.ctrlKey || ev.metaKey) && !ev.shiftKey && !ev.altKey
+      && (ev.key === 'v' || ev.key === 'V') && offen
+      && !ev.target.closest('[contenteditable], input, textarea, select, dialog')) {
+    const p = einfuegePlatz || platzStandard();
+    einfuegePlatz = null;
+    insProtokoll('Einfügen: Strg+V auf leerer Fläche, neuer Kasten ' + p.x + '/' + p.y);
+    kastenNeu(p.x, p.y);
+    angefasst();
+  }
   if ((ev.ctrlKey || ev.metaKey) && (ev.key === '+' || ev.key === '=')) { ev.preventDefault(); zoomen(0.1); }
   if ((ev.ctrlKey || ev.metaKey) && ev.key === '-') { ev.preventDefault(); zoomen(-0.1); }
   if ((ev.ctrlKey || ev.metaKey) && ev.key === '0') { ev.preventDefault(); zoomSetzen(1); }
@@ -3297,11 +3308,19 @@ function protokollfenster() {
   const text = el('pre', { id: 'protokolltext', textContent: 'wird geholt …' });
   const kopieren = el('button', { type: 'button', id: 'protokollkopie',
                                   textContent: 'Kopieren' });
+  const eigenes = el('button', { type: 'button', id: 'protokollfenster-auf',
+                                 textContent: 'Eigenes Fenster (live)' });
+  eigenes.addEventListener('click', async () => {
+    try {
+      const r = await (await bruecke()).debug_fenster();
+      if (r && r.fehler) melden(r.fehler);
+    } catch (f) { melden('Ging nicht: ' + f.message); }
+  });
   const wo = el('p', { className: 'hinweis', id: 'protokollort' });
   const fenster = el('dialog', { id: 'protokollfenster' }, [
     el('div', { id: 'protokollkopfzeile' },
        [el('h2', { textContent: 'Protokoll' }), zu]),
-    text, wo, el('p', { className: 'knoepfe' }, [kopieren]),
+    text, wo, el('p', { className: 'knoepfe' }, [kopieren, eigenes]),
   ]);
   zu.addEventListener('click', () => fenster.close());
   fenster.addEventListener('click', (ev) => { if (ev.target === fenster) fenster.close(); });
@@ -4850,7 +4869,14 @@ async function einfuegenText(platz) {
   }
   // Nichts lesbar: Stelle merken, Strg+V macht den Rest.
   einfuegePlatz = platz || platzStandard();
-  insProtokoll('Einfügen: wartet auf Strg+V');
+  insProtokoll('Einfügen: Zwischenablage nicht lesbar, Kasten wartet auf Strg+V');
+  if (platz) {
+    // Wie in OneNote: der Kasten ist sofort da und hat den Cursor. Strg+V
+    // geht dann ganz normal hinein - dafuer braucht es keinen Zugriff auf die
+    // Zwischenablage, nur das Einfuegen im Textfeld, und das darf jede Ansicht.
+    kastenNeu(platz.x, platz.y);
+    angefasst();
+  }
   sagen('Strg+V drücken – dann entsteht hier ein Kasten', 5000);
 }
 

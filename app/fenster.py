@@ -408,6 +408,8 @@ def fenster_zeigen() -> bool:
     # in das Fenster hinein und von dort in die COM-Objekte von WebView2.
     # Siehe Bruecke.__doc__ - daran hing "reagiert nicht".
     verbindung._fenster = fenster      # fuer die Ordner- und Speichern-Dialoge
+    if "--debug" in sys.argv:
+        debug_fenster_oeffnen()
 
     speicher = _datenort() / "webansicht"
     speicher.mkdir(parents=True, exist_ok=True)
@@ -443,6 +445,100 @@ def fenster_zeigen() -> bool:
         return False
     notieren(f"Fenster war {dauer:.0f}s offen.")
     return True
+
+
+DEBUG_SEITE = """<!doctype html><meta charset="utf-8"><title>Debug</title>
+<style>
+html,body{margin:0;height:100%;background:#141414;color:#d8d8d8;font:13px/1.4 monospace}
+#kopf{display:flex;gap:8px;align-items:center;padding:6px 10px;background:#202020;
+  border-bottom:1px solid #333}
+#kopf span{flex:1;opacity:.6;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+button{background:#333;color:#ddd;border:1px solid #555;border-radius:4px;padding:3px 10px}
+#t{margin:0;padding:8px 10px;height:calc(100% - 42px);overflow:auto;white-space:pre-wrap;
+  word-break:break-word;box-sizing:border-box}
+.f{color:#ff8a80}.e{color:#ffd180}
+</style>
+<div id="kopf"><b>Notizmappe - Debug</b><span id="ort"></span>
+<button id="pause">Pause</button><button id="kopie">Kopieren</button></div>
+<pre id="t">wird geholt ...</pre>
+<script>
+let pause = false, alt = '';
+const t = document.getElementById('t');
+document.getElementById('pause').onclick = (ev) => {
+  pause = !pause; ev.target.textContent = pause ? 'Weiter' : 'Pause';
+};
+document.getElementById('kopie').onclick = () => {
+  const r = document.createRange(); r.selectNodeContents(t);
+  const w = getSelection(); w.removeAllRanges(); w.addRange(r);
+  document.execCommand('copy');
+};
+function zeigen(text) {
+  if (text === alt) return;
+  alt = text;
+  const unten = t.scrollTop + t.clientHeight >= t.scrollHeight - 30;
+  t.textContent = '';
+  for (const z of text.split('\\n')) {
+    const d = document.createElement('div');
+    if (/Fehler|Traceback|Exception|FEHL/.test(z)) d.className = 'f';
+    else if (/Einf\u00fcgen/.test(z)) d.className = 'e';
+    d.textContent = z;
+    t.append(d);
+  }
+  if (unten) t.scrollTop = t.scrollHeight;
+}
+async function lauf() {
+  try {
+    if (!pause) {
+      const r = await window.pywebview.api.lesen();
+      document.getElementById('ort').textContent = r.datei || '';
+      zeigen(r.text || '');
+    }
+  } catch (f) { /* Bruecke noch nicht da */ }
+  setTimeout(lauf, 1000);
+}
+window.addEventListener('pywebviewready', lauf);
+</script>"""
+
+
+class _DebugBruecke:
+    """Nur eine Methode: das Protokoll lesen. Mehr braucht das zweite Fenster
+    nicht, und es soll auch nicht mehr koennen als die Hauptbruecke."""
+
+    def lesen(self) -> dict:
+        try:
+            alles = PROTOKOLL.read_text(encoding="utf-8", errors="replace")
+        except OSError as f:
+            return {"datei": str(PROTOKOLL), "text": f"Nicht lesbar: {f}"}
+        return {"datei": str(PROTOKOLL),
+                "text": "\n".join(alles.rstrip("\n").split("\n")[-400:])}
+
+
+_debug_fenster = None
+
+
+def debug_fenster_oeffnen() -> bool:
+    """Zweites Fenster, in dem das Protokoll live mitlaeuft.
+
+    Geht vor und nach dem Start des Hauptfensters. Ein zweites Mal gedrueckt,
+    kommt kein drittes Fenster, sondern das vorhandene nach vorn.
+    """
+    global _debug_fenster
+    try:
+        import webview
+        if _debug_fenster is not None:
+            try:
+                _debug_fenster.show()
+                return True
+            except Exception:                                # noqa: BLE001
+                _debug_fenster = None
+        _debug_fenster = webview.create_window(
+            "Notizmappe - Debug", html=DEBUG_SEITE, js_api=_DebugBruecke(),
+            width=900, height=520, min_size=(420, 240))
+        notieren("Debug-Fenster geöffnet")
+        return True
+    except Exception as f:                                   # noqa: BLE001
+        notieren(f"Debug-Fenster ging nicht auf: {f!r}")
+        return False
 
 
 def oeffnen() -> int:

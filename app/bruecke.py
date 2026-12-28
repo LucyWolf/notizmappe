@@ -1076,6 +1076,17 @@ class Bruecke:
         return {"ok": True}
 
     @_gefasst
+    def debug_fenster(self) -> dict:
+        """Das Protokoll in einem zweiten Fenster, das live mitlaeuft.
+
+        Nur lokal und nicht am Server freigegeben - es gehoert zu diesem Rechner.
+        """
+        import fenster                                       # noqa: PLC0415
+        if not fenster.debug_fenster_oeffnen():
+            raise Abbruch("Das Debug-Fenster ging nicht auf (siehe Protokoll)")
+        return {"ok": True}
+
+    @_gefasst
     def protokoll_lesen(self, zeilen: int = 60) -> dict:
         """Die letzten Zeilen des Protokolls - zum Anschauen im Fenster.
 
