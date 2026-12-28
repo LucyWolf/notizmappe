@@ -62,6 +62,7 @@ for muster, name in ((r"^function el\(.*?^\}", "el"),
                      (r"^function flAusrichten\(.*?$", "flAusrichten"),
                      (r"^function flAbstand\(.*?$", "flAbstand"),
                      (r"^function binnen\(.*?^\}", "binnen"),
+                     (r"^async function ablageSchreiben\(.*?^\}", "ablageSchreiben"),
                      (r"^async function textAusAblage\(.*?^\}", "textAusAblage"),
                      (r"^async function einfuegenText\(.*?^\}", "einfuegenText"),
                      (r"^async function flAblage\(.*?^\}", "flAblage"),
@@ -268,12 +269,13 @@ class Knoten {
 const wurzel = new Knoten('body');
 const befehle = [];            // was unten ankommt
 // Die Bruecke gibt die Zwischenablage nicht her (am Server, oder kein Werkzeug).
-async function bruecke() { return { zwischenablage_lesen: async () => ({ fehler: 'nein' }) }; }
+async function bruecke() { return { zwischenablage_lesen: async () => ({ fehler: 'nein' }),
+  zwischenablage_schreiben: async () => ({ fehler: 'nein' }) }; }
 const document = {
   body: { append: () => befehle.push(['feld-fuer-strg-v']) },
   createElement: (a) => {
     const k = new Knoten(a);
-    if (a === 'textarea') { k.style = {}; k.focus = () => {}; k.addEventListener = () => {}; }
+    if (a === 'textarea') { k.style = {}; k.focus = () => {}; k.select = () => {}; k.remove = () => {}; k.addEventListener = () => {}; }
     return k;
   },
   querySelector: (w) => wurzel.querySelector(w),
@@ -1077,7 +1079,7 @@ pruefe("darf die Ansicht nicht an die Ablage, wartet es auf Strg+V",
        d["einfuegen_verboten"][:1] == [["sagen", "Strg+V drücken – dann entsteht hier ein Kasten"]],
        d["einfuegen_verboten"])
 pruefe("und Kopieren fällt auf den alten Befehl zurück",
-       d["kopieren_alt"] == [["execCommand", "copy", None]], d["kopieren_alt"])
+       ["execCommand", "copy", None] in d["kopieren_alt"], d["kopieren_alt"])
 
 print("\nDer Reiter Einfügen")
 # Vorher standen dort drei Knöpfe. Nicht dabei sind Bildschirmausschnitt,

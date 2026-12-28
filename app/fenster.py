@@ -467,10 +467,10 @@ const t = document.getElementById('t');
 document.getElementById('pause').onclick = (ev) => {
   pause = !pause; ev.target.textContent = pause ? 'Weiter' : 'Pause';
 };
-document.getElementById('kopie').onclick = () => {
-  const r = document.createRange(); r.selectNodeContents(t);
-  const w = getSelection(); w.removeAllRanges(); w.addRange(r);
-  document.execCommand('copy');
+document.getElementById('kopie').onclick = async (ev) => {
+  try { await window.pywebview.api.kopieren(t.textContent); ev.target.textContent = 'kopiert'; }
+  catch (f) { ev.target.textContent = 'ging nicht'; }
+  setTimeout(() => { ev.target.textContent = 'Kopieren'; }, 1500);
 };
 function zeigen(text) {
   if (text === alt) return;
@@ -503,6 +503,11 @@ window.addEventListener('pywebviewready', lauf);
 class _DebugBruecke:
     """Nur eine Methode: das Protokoll lesen. Mehr braucht das zweite Fenster
     nicht, und es soll auch nicht mehr koennen als die Hauptbruecke."""
+
+    def kopieren(self, text: str) -> bool:
+        import bruecke as _b                                 # noqa: PLC0415
+        _b.Bruecke().zwischenablage_schreiben(text)
+        return True
 
     def lesen(self) -> dict:
         try:

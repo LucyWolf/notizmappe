@@ -2291,8 +2291,7 @@ rechtsmenue.addEventListener('click', async (ev) => {
       // Erst die Zwischenablage des Systems, sonst der alte Weg - je nach
       // Webansicht ist mal das eine, mal das andere erlaubt.
       const text = window.getSelection().toString();
-      try { await navigator.clipboard.writeText(text); }
-      catch (f) { document.execCommand('copy'); }
+      if (!(await ablageSchreiben(text))) document.execCommand('copy');
       if (tun === 'ausschneiden') document.execCommand('delete');
     } else if (tun === 'einfuegen') {
       // Auf leerer Fläche: erst ein Textkasten an der Klickstelle, dann hinein.
@@ -3300,6 +3299,27 @@ $('#hilfe-diagnose').addEventListener('click', () => { reiterSetzen('start'); da
 /* Das Protokoll im Fenster, nicht im Dateimanager. Wer sagt "es passiert
  * nichts", soll nachsehen können, was zuletzt passiert ist - und es
  * weitergeben können, ohne ein Terminal zu öffnen. */
+/* Text in die Zwischenablage. Reihenfolge: Webansicht (nur HTTPS), das Programm
+   selbst, zuletzt das alte execCommand ueber ein verstecktes Feld. */
+async function ablageSchreiben(text) {
+  try { await binnen(navigator.clipboard.writeText(text), 1500); return true; }
+  catch (f) { /* weiter */ }
+  try {
+    const b = await bruecke();
+    const r = await b.zwischenablage_schreiben(text);
+    if (r && r.ok) return true;
+  } catch (f) { /* weiter */ }
+  const feld = document.createElement('textarea');
+  feld.value = text;
+  feld.style.cssText = 'position:fixed;left:-9999px;top:0;';
+  document.body.append(feld);
+  feld.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (f) { ok = false; }
+  feld.remove();
+  return ok;
+}
+
 function protokollfenster() {
   const vorhanden = document.getElementById('protokollfenster');
   if (vorhanden) return vorhanden;
@@ -3326,7 +3346,7 @@ function protokollfenster() {
   fenster.addEventListener('click', (ev) => { if (ev.target === fenster) fenster.close(); });
   kopieren.addEventListener('click', async () => {
     try {
-      await navigator.clipboard.writeText(text.textContent || '');
+      if (!(await ablageSchreiben(text.textContent || ''))) throw new Error('nein');
       kopieren.textContent = 'kopiert';
       setTimeout(() => { kopieren.textContent = 'Kopieren'; }, 1500);
     } catch (f) {
@@ -4887,8 +4907,7 @@ async function flAblage(tun) {
   try {
     if (tun === 'kopieren' || tun === 'ausschneiden') {
       const text = window.getSelection().toString();
-      try { await navigator.clipboard.writeText(text); }
-      catch (f) { document.execCommand('copy'); }
+      if (!(await ablageSchreiben(text))) document.execCommand('copy');
       if (tun === 'ausschneiden') { document.execCommand('delete'); gemerkt(); }
       return;
     }

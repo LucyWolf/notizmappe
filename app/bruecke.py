@@ -17,6 +17,7 @@ import os
 import re
 import shutil
 import subprocess
+import threading
 import sys
 import tempfile
 import time
@@ -144,6 +145,40 @@ MAX_ROH = 40 * 1024 * 1024
 
 # Diese holen sich ihren fernen Teil selbst, statt umgeleitet zu werden:
 # baum zeigt beide Seiten, anhang_roh geht ueber /anhang.
+def _gtk_ablage(arbeit):
+    """Die Zwischenablage ueber GTK selbst - ohne wl-paste/xclip.
+
+    Das Fenster laeuft ohnehin in GTK, also liegt der Zugriff direkt daneben.
+    GTK darf nur aus seinem Hauptfaden angefasst werden, die Bruecke laeuft
+    aber in einem anderen: deshalb wird die Arbeit dorthin gegeben und hier
+    gewartet. None, wenn es kein GTK gibt oder nichts zurueckkam.
+    """
+    if sys.platform in ("win32", "darwin"):
+        return None
+    try:
+        import gi                                            # noqa: PLC0415
+        gi.require_version("Gtk", "3.0")
+        gi.require_version("Gdk", "3.0")
+        from gi.repository import Gdk, GLib, Gtk             # noqa: PLC0415
+    except Exception:                                        # noqa: BLE001
+        return None
+    fertig = threading.Event()
+    kasten: list = []
+
+    def los():
+        try:
+            kasten.append(arbeit(Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)))
+        except Exception:                                    # noqa: BLE001
+            pass
+        fertig.set()
+        return False
+
+    GLib.idle_add(los)
+    if not fertig.wait(4):
+        return None
+    return kasten[0] if kasten else None
+
+
 FERN_SELBST = {"baum", "anhang_roh"}
 FERN = {
     "notizbuch_anlegen", "abschnitt_anlegen", "seite_anlegen",
@@ -973,6 +1008,9 @@ class Bruecke:
         liest das Programm sie selbst. Nur lokal: am Server waere es die
         Zwischenablage des Servers, nicht die des Benutzers.
         """
+        text = _gtk_ablage(lambda c: c.wait_for_text())
+        if text is not None:
+            return {"text": text[:2_000_000]}
         if sys.platform == "win32":
             befehle = [["powershell", "-NoProfile", "-Command", "Get-Clipboard -Raw"]]
         else:
@@ -992,6 +1030,40 @@ class Bruecke:
         raise Abbruch("Die Zwischenablage ließ sich nicht lesen")
 
     @_gefasst
+    def zwischenablage_schreiben(self, text: str) -> dict:
+        """Text in die Zwischenablage des Systems - fuers Kopieren aus dem Fenster.
+
+        Die Webansicht darf das nicht immer (und "Kopieren" im Protokoll tat
+        dann nichts). Nur lokal, wie das Lesen.
+        """
+        text = str(text or "")[:2_000_000]
+        if not text:
+            raise Abbruch("Nichts zu kopieren")
+
+        def _setzen(c):
+            c.set_text(text, -1)
+            c.store()
+            return True
+
+        if _gtk_ablage(_setzen):
+            return {"ok": True}
+        if sys.platform == "win32":
+            befehle = [["clip"]]
+        else:
+            befehle = [["wl-copy"], ["xclip", "-selection", "clipboard"],
+                       ["xsel", "--clipboard", "--input"]]
+        for b in befehle:
+            try:
+                lauf = subprocess.run(
+                    b, input=text.encode("utf-16-le" if b == ["clip"] else "utf-8"),
+                    capture_output=True, timeout=5)
+            except (OSError, subprocess.TimeoutExpired):
+                continue
+            if lauf.returncode == 0:
+                return {"ok": True}
+        raise Abbruch("Die Zwischenablage ließ sich nicht beschreiben")
+
+    @_gefasst
     def zwischenablage_bild(self) -> dict:
         """Ein Bild aus der Zwischenablage des Systems, als PNG in base64.
 
@@ -1000,6 +1072,18 @@ class Bruecke:
         zwischenablage_lesen.
         """
         import base64
+
+        def _png(c):
+            bild = c.wait_for_image()
+            if bild is None:
+                return b""
+            ok, daten = bild.save_to_bufferv("png", [], [])
+            return bytes(daten) if ok else b""
+
+        roh = _gtk_ablage(_png)
+        if roh and roh[:8] == b"\x89PNG\r\n\x1a\n" and len(roh) <= 40 * 1024 * 1024:
+            return {"daten": base64.b64encode(roh).decode("ascii"),
+                    "medientyp": "image/png"}
         if sys.platform == "win32":
             skript = ("Add-Type -AssemblyName System.Windows.Forms,System.Drawing;"
                       "$i=[Windows.Forms.Clipboard]::GetImage();"
